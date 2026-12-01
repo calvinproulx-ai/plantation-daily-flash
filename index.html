@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Daily Flash Report · The Plantation at Ponte Vedra Beach</title>
+<script src="config.js"></script>
+<script>
+// Start loading the data while the page is still loading (Apps Script takes a few seconds).
+var FLASH_API = (window.FLASH_API_URL || "").trim();
+function flashPost(action, payload) {
+  return fetch(FLASH_API, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },   // text/plain avoids a CORS preflight
+    body: JSON.stringify({ action: action, payload: payload || {} }),
+    redirect: "follow"
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) throw new Error(j.error || "request failed");
+    return j.data;
+  });
+}
+var FLASH_EARLY = FLASH_API ? flashPost("getAll").catch(function (e) { return { __error: String(e.message || e) }; }) : null;
+</script>
+<style>
+:root {
+  --bg: #eceef1; --sheet: #fff; --ink: #14171a; --ink2: #454c53; --ink3: #737b83; --rule: #dde1e5; --soft: #f4f6f7; --track: #e9ecef;
+  --accent: #4f6630; --accent-soft: #eef2e6; --mute: #b9c1c9; --good: #1a7a48; --bad: #b3261e; --warn: #9a6200;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0f1215; --sheet: #181c20; --ink: #e9ecef; --ink2: #b6bdc4; --ink3: #8a929a; --rule: #2c333a; --soft: #1f2429; --track: #2a3036;
+  --accent: #a8c078; --accent-soft: #232b1a; --mute: #4b545d; --good: #5fc48f; --bad: #f08a80; --warn: #e0a84a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c;
+} }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; }
+button, select, input, textarea { font: inherit; color: inherit; }
+.lab { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
+
+/* control bar */
+.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--rule); }
+.bar .in { max-width: 1160px; margin: 0 auto; padding: 9px 20px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.grp { display: flex; align-items: center; gap: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; background: var(--sheet); }
+.seg button, .seg select { border: 0; background: transparent; padding: 5px 10px; font-size: 12px; cursor: pointer; border-right: 1px solid var(--rule); min-height: 28px; }
+.seg > :last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); font-weight: 600; }
+.seg button:disabled { color: var(--mute); cursor: default; }
+.bar .sp { flex: 1; }
+.bar .st { font-size: 11px; color: var(--ink3); }
+.btn { border: 1px solid var(--rule); background: var(--sheet); border-radius: 4px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 28px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--sheet); }
+.btn:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+
+/* sheet */
+.sheet { max-width: 1120px; margin: 18px auto 10px; background: var(--sheet); border-top: 3px solid var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,.07), 0 6px 24px rgba(0,0,0,.04); padding: 26px 34px 30px; }
+.note { max-width: 1120px; margin: 12px auto -6px; padding: 8px 14px; background: var(--accent-soft); border-left: 3px solid var(--accent); font-size: 12px; color: var(--ink2); }
+.note strong { color: var(--ink); margin-right: 6px; }
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.eyebrow { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+h1 { font-size: 27px; line-height: 1.15; margin: 3px 0 4px; letter-spacing: -.015em; font-weight: 750; }
+.head .sub { font-size: 12px; color: var(--ink2); }
+.meta { display: flex; border: 1px solid var(--rule); }
+.meta > div { padding: 7px 14px 8px; border-right: 1px solid var(--rule); min-width: 104px; max-width: 250px; }
+.meta > div:last-child { border-right: 0; }
+.meta b { display: block; font-size: 12.5px; font-weight: 650; margin-top: 2px; }
+.flag { margin-top: 12px; padding: 7px 12px; border-left: 3px solid var(--warn); background: var(--soft); font-size: 12px; color: var(--ink2); }
+.flag strong { color: var(--ink); margin-right: 6px; }
+
+/* KPI strip */
+.kpis { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--ink); }
+.kpi { padding: 13px 14px 14px 0; border-right: 1px solid var(--rule); margin-right: 14px; min-width: 0; }
+.kpi:last-child { border-right: 0; margin-right: 0; }
+.kpi .v { font-size: 25px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; margin-top: 3px; white-space: nowrap; }
+.kpi .s { font-size: 11.5px; color: var(--ink2); line-height: 1.35; margin-top: 2px; }
+.up { color: var(--good); } .down { color: var(--bad); }
+
+/* sections */
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; }
+.sec { margin-top: 24px; min-width: 0; break-inside: avoid; }
+.sec.wide { grid-column: 1 / -1; }
+.sh { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px solid var(--ink); padding: 7px 0 6px; }
+.sh h2 { font-size: 13px; margin: 0; font-weight: 700; }
+.sh span { font-size: 11px; color: var(--ink3); text-align: right; }
+.empty { padding: 14px 0 6px; color: var(--ink3); font-size: 12px; }
+
+/* tables */
+.tw { overflow-x: auto; }
+table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.t th { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.t td { padding: 5.5px 8px 5.5px 0; border-bottom: 1px solid var(--rule); vertical-align: middle; white-space: nowrap; }
+.t td.w { white-space: normal; min-width: 150px; }
+.t th.n, .t td.n { text-align: right; padding: 5.5px 0 5.5px 10px; white-space: nowrap; }
+.t tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--ink); }
+.t tbody tr:last-child td { border-bottom: 0; }
+.t td.dim, .t .dim { color: var(--ink3); }
+.t tr.sel td { background: var(--accent-soft); font-weight: 650; }
+.t tr.click { cursor: pointer; } .t tr.click:hover td { background: var(--soft); }
+.t td.b { width: 13%; min-width: 40px; padding-left: 10px; }
+.ib { display: block; height: 7px; background: var(--track); border-radius: 1px; overflow: hidden; }
+.ib i { display: block; height: 100%; border-radius: 1px; }
+.rk { color: var(--ink3); width: 22px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: baseline; }
+
+/* charts */
+.chart { width: 100%; }
+.chart svg { display: block; }
+.grid-l { stroke: var(--rule); stroke-width: 1; } .axis-l { stroke: var(--ink3); stroke-width: 1; }
+.tick { fill: var(--ink3); font-size: 10px; }
+.leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--ink2); margin: 2px 0 6px; }
+.cl { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; margin: 8px 0 2px; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--sheet); border-radius: 4px; padding: 7px 10px; font-size: 11.5px; min-width: 130px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+.tip .tt { font-weight: 700; margin-bottom: 3px; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; }
+
+/* recap, staff */
+.recap { columns: 2; column-gap: 34px; padding-top: 4px; }
+.recap > div { break-inside: avoid; padding: 6px 0 8px; }
+.recap p { margin: 2px 0 0; color: var(--ink); white-space: pre-wrap; }
+.staff { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 28px; padding-top: 6px; }
+.staff h3 { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); margin: 6px 0 3px; font-weight: 600; }
+.staff ul { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.staff li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--rule); }
+.staff li span:last-child { color: var(--ink3); white-space: nowrap; }
+
+/* notes form */
+form.notes { display: grid; gap: 12px; padding-top: 8px; max-width: 820px; }
+.f { display: grid; gap: 4px; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
+.f input, .f textarea { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 9px; width: 100%; }
+.f textarea { min-height: 70px; resize: vertical; line-height: 1.45; }
+.row3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.savebar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; padding-top: 10px; border-top: 1px solid var(--ink); }
+.status { font-size: 12px; color: var(--ink2); } .status.bad { color: var(--bad); }
+.past { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5px; color: var(--ink3); line-height: 1.5; }
+
+@media screen and (max-width: 860px) {
+  .sheet { margin: 0; padding: 18px 16px 24px; box-shadow: none; }
+  .grid { grid-template-columns: 1fr; } .recap { columns: 1; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  .kpi { border-bottom: 1px solid var(--rule); } .kpi:nth-child(2n) { border-right: 0; margin-right: 0; } .kpi:nth-last-child(-n+2) { border-bottom: 0; }
+  .meta { width: 100%; flex-wrap: wrap; } .meta > div { flex: 1; }
+  h1 { font-size: 22px; } .row3 { grid-template-columns: 1fr 1fr; } .hs { display: none; }
+  .bar .in { padding: 8px 12px; } .bar .st { display: none; } footer { padding: 12px 16px; }
+}
+@page { size: letter portrait; margin: .4in; }
+@media screen and (max-width: 1020px) { .grid { grid-template-columns: 1fr; } }
+@media print {
+  :root { --bg: #fff; --sheet: #fff; --ink: #14171a; --ink2: #454c53; --ink3: #6b737b; --rule: #d5dade; --soft: #f4f6f7; --track: #e9ecef; --accent: #4f6630; --accent-soft: #eef2e6; --mute: #b9c1c9;
+    --good: #1a7a48; --bad: #b3261e; --warn: #9a6200; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; }
+  body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bar, .note.demo, .noprint, .tip { display: none !important; }
+  /* the desktop layout, scaled to the width of a letter page */
+  .sheet, footer { width: 1052px; max-width: none; margin: 0; padding: 0; box-shadow: none; zoom: .7; }
+  .sheet { padding-top: 12px; } footer { margin-top: 14px; }
+  .tw { overflow: visible; } .sec { margin-top: 20px; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><div class="in" id="bar"></div></div>
+<div id="banner"></div>
+<main class="sheet" id="view"><div class="empty">Loading…</div></main>
+<footer id="foot"></footer>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+const BUILD = "2026-11-25a";   // change on every upload; open pages reload themselves when it changes
+
+// ---------- small helpers ----------
+function h(tag, props) {
+  const el = (tag === "svg" || (props && props.svg)) ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const k in (props || {})) {
+    const v = props[k];
+    if (k === "svg" || v === undefined || v === null || v === false) continue;
+    if (k === "text") el.textContent = v;
+    else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), v);
+    else if (k === "value" && tag !== "svg") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (let i = 2; i < arguments.length; i++) {
+    const c = arguments[i];
+    if (c === null || c === undefined || c === false) continue;
+    (Array.isArray(c) ? c : [c]).forEach(function (x) { if (x !== null && x !== undefined && x !== false) el.append(x.nodeType ? x : document.createTextNode(String(x))); });
+  }
+  return el;
+}
+const num = function (v) { const n = Number(v); return isFinite(n) ? n : 0; };
+const usd = function (v) { return num(v).toLocaleString("en-US", { style: "currency", currency: "USD" }); };
+const usd0 = function (v) { return num(v).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }); };
+const n1 = function (v) { return num(v).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
+const n0 = function (v) { return num(v).toLocaleString("en-US", { maximumFractionDigits: 0 }); };
+const pct = function (v) { return n1(v) + "%"; };
+const blank = function (v) { return v === "" || v === null || v === undefined; };
+const orDash = function (v, f) { return blank(v) ? "–" : f(v); };
+const div = function (a, b) { return num(b) ? num(a) / num(b) : null; };
+const hourLabel = function (hr) { const x = num(hr) % 24; return (x % 12 === 0 ? 12 : x % 12) + (x < 12 ? " AM" : " PM"); };
+const hourShort = function (hr) { const x = num(hr) % 24; return (x % 12 === 0 ? 12 : x % 12) + (x < 12 ? "a" : "p"); };
+const asDate = function (iso) { return new Date(iso + "T12:00:00"); };
+const longDate = function (iso) { return asDate(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }); };
+const shortDate = function (iso) { return asDate(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); };
+const monthName = function (ym) { return asDate(ym + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" }); };
+const sum = function (rows, key) { return rows.reduce(function (s, r) { return s + num(r[key]); }, 0); };
+
+// ---------- state ----------
+const SERIES = ["Kitchen", "Servers", "Clubhouse", "Beach", "Grounds", "Other"];           // fixed order: color follows the department
+const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
+const NON_FB = ["Golf", "Tennis"];                                                // POS areas that are not food and beverage
+const FB_DEPTS = ["Kitchen", "Servers"];
+const AREA_LABEL = { "Dining Room Dinner": "Clubhouse", "Butcher Shop": "Butcher to Go", "Window and Bev Cart": "Bev Cart", "Member Banquet Dining Room": "Events and banquets",
+  "Member Banquet Beach Club": "Events and banquets", "Member Banquet 19th Hole": "Events and banquets", "Club Events": "Events and banquets", "Banquet": "Events and banquets" };
+const SOURCE = { Recap: "Managers' recap, keyed by hand", Jonas: "Jonas POS" };
+const NOTE_FIELDS = [["lunchRecap", "Lunch recap"], ["dinnerRecap", "Dinner recap"], ["guestIssues", "Guest and member issues"], ["preshift", "Preshift topics"],
+  ["repairs", "Repair & maintenance issues"], ["shoutOut", "Shout out"], ["kidsCamp", "Kids camp notes"], ["hoh", "View from the HOH"], ["tomorrow", "Tomorrow: reservations and events"]];
+const HEAD_FIELDS = [["weather", "Weather"], ["amManager", "AM FOH manager"], ["pmManager", "PM FOH manager"], ["kitchenMod", "Kitchen MOD"]];
+const TABS = [["report", "Flash report"], ["hours", "By hour"], ["history", "History"], ["notes", "Manager notes"]];
+const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
+const S = { data: null, date: null, picked: false, tab: "report", demo: false, draft: null, dirty: false, saving: false, msg: null, conflict: null, loadedAt: null };
+
+function all(key) { return (S.data && S.data[key]) || []; }
+function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
+function mtd(key) { const m = S.date.slice(0, 7); return all(key).filter(function (r) { return r.date.slice(0, 7) === m && r.date <= S.date; }); }
+function dates() { return all("summary").map(function (r) { return r.date; }).sort(); }
+function noteFor(date) { return all("notes").filter(function (r) { return r.date === date; })[0] || null; }
+
+// ---------- tooltip ----------
+const tipEl = document.getElementById("tip");
+function showTip(evt, title, rows) {
+  tipEl.replaceChildren.apply(tipEl, [h("div", { class: "tt", text: title })].concat(rows.map(function (r) {
+    return h("div", { class: "r" }, h("span", null, r[2] ? h("span", { class: "dot", style: "background:" + r[2] }) : null, r[0]), h("span", { text: r[1] }));
+  })));
+  tipEl.hidden = false;
+  const pad = 12, w = tipEl.offsetWidth, ht = tipEl.offsetHeight;
+  let x = evt.clientX + pad, y = evt.clientY + pad;
+  if (x + w > window.innerWidth - 8) x = evt.clientX - w - pad;
+  if (y + ht > window.innerHeight - 8) y = evt.clientY - ht - pad;
+  tipEl.style.left = Math.max(8, x) + "px"; tipEl.style.top = Math.max(8, y) + "px";
+}
+function hideTip() { tipEl.hidden = true; }
+
+// ---------- building blocks ----------
+function sec(title, note, wide) {
+  const s = h("section", { class: "sec" + (wide ? " wide" : "") }, h("div", { class: "sh" }, h("h2", { text: title }), h("span", { text: note || "" })));
+  for (let i = 3; i < arguments.length; i++) if (arguments[i]) s.append(arguments[i]);
+  return s;
+}
+// heads: [{t: label, n: right-aligned number, b: bar column, hide: drop on phones}]; rows: arrays of cells (may carry .cls / .onclick)
+function table(heads, rows, foot) {
+  const cls = function (i, extra) { const c = heads[i] || {}; return ((c.n ? "n " : "") + (c.b ? "b " : "") + (c.wrap ? "w " : "") + (c.hide ? "hs " : "") + (extra || "")).trim() || null; };
+  const line = function (r) { return h("tr", { class: r.cls || null, onclick: r.onclick || null }, r.map(function (c, i) { return h("td", { class: cls(i, c === "–" ? "dim" : "") }, c); })); };
+  const t = h("table", { class: "t" }, h("thead", null, h("tr", null, heads.map(function (c, i) { return h("th", { scope: "col", class: cls(i), text: c.t }); }))), h("tbody", null, rows.map(line)));
+  if (foot) t.append(h("tfoot", null, line(foot)));
+  return h("div", { class: "tw" }, t);
+}
+function bar(ratio, color) { return h("span", { class: "ib" }, h("i", { style: "width:" + Math.max(0, Math.min(100, num(ratio) * 100)).toFixed(1) + "%;background:" + (color || "var(--ink2)") })); }
+function legend(names, colors) { return h("div", { class: "leg" }, names.map(function (n, i) { return h("span", null, h("span", { class: "dot", style: "background:" + colors[i] }), n); })); }
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+  return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].filter(function (s) { return s >= f - 1e-9; })[0] * p;
+}
+// Stacked columns. cols: [{label, title, parts: [{v, c}], tip: [[name, value, color]], onclick}]
+function columns(cols, opts) {
+  const box = h("div", { class: "chart", role: "img", "aria-label": opts.label });
+  box._draw = function () {
+    const W = Math.max(240, box.clientWidth || 480), H = opts.height || 150, L = opts.left || 38, B = 17, T = 6;
+    const max = niceMax(Math.max.apply(null, cols.map(function (c) { return sum(c.parts, "v"); }).concat([0])));
+    const svg = h("svg", { width: "100%", viewBox: "0 0 " + W + " " + H, style: "height:auto" });   // scales down on paper
+    [0, 0.5, 1].forEach(function (f) {
+      const y = Math.round(T + (H - T - B) * (1 - f)) + 0.5;
+      svg.append(h("line", { svg: true, x1: L, x2: W, y1: y, y2: y, class: f ? "grid-l" : "axis-l" }), h("text", { svg: true, x: L - 6, y: y + 3.5, class: "tick", "text-anchor": "end", text: opts.fmt(max * f) }));
+    });
+    const slot = (W - L) / Math.max(1, cols.length), bw = Math.max(2, Math.min(24, slot - 3)), every = Math.ceil(cols.length / Math.max(1, Math.floor((W - L) / 30)));
+    cols.forEach(function (c, i) {
+      const x = L + slot * i + (slot - bw) / 2; let y = H - B;
+      const live = c.parts.filter(function (p) { return p.v > 0; });
+      live.forEach(function (p, j) {
+        const ht = (H - T - B) * p.v / max; y -= ht;
+        const top = j === live.length - 1, gap = !top && ht > 4 ? 2 : 0;
+        svg.append(h("rect", { svg: true, x: x.toFixed(1), y: (y + gap).toFixed(1), width: bw.toFixed(1), height: Math.max(0.5, ht - gap).toFixed(1), fill: p.c, rx: top && ht > 3 ? 2 : 0 }));
+      });
+      if (c.label && i % every === 0) svg.append(h("text", { svg: true, x: (x + bw / 2).toFixed(1), y: H - 4, class: "tick", "text-anchor": "middle", text: c.label }));
+      svg.append(h("rect", { svg: true, x: (L + slot * i).toFixed(1), y: T, width: slot.toFixed(1), height: H - T - B, fill: "transparent", style: c.onclick ? "cursor:pointer" : null,
+        onmousemove: function (e) { showTip(e, c.title, c.tip); }, onmouseleave: hideTip, onclick: c.onclick || null }));
+    });
+    box.replaceChildren(svg);
+  };
+  return box;
+}
+function delta(v, base, word) {
+  if (!num(base) || blank(v)) return null;
+  const d = (num(v) - num(base)) / num(base) * 100;
+  if (Math.abs(d) < 0.5) return h("span", { text: "In line " + word.replace(/^vs /, "with ") });
+  return h("span", null, h("span", { class: d >= 0 ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n0(Math.abs(d)) + "%" }), " " + word);
+}
+
+// ---------- flash report ----------
+function header(sm, note) {
+  const n = note || {}, days = mtd("summary"), open = days.filter(function (d) { return num(d.fbSales) > 0; });
+  const mgr = [["AM", n.amManager], ["PM", n.pmManager], ["Kitchen", n.kitchenMod]].filter(function (m) { return m[1]; }).map(function (m) { return m[0] + " " + m[1]; }).join(" · ");
+  const head = h("div", { class: "head" },
+    h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Food & beverage" }), h("h1", { text: longDate(S.date) }), h("div", { class: "sub", text: "The Plantation at Ponte Vedra Beach" })),
+    h("div", { class: "meta" },
+      h("div", null, h("span", { class: "lab", text: "Weather" }), h("b", { text: n.weather || "–" })),
+      h("div", null, h("span", { class: "lab", text: "Managers on duty" }), h("b", { text: mgr || "–" })),
+      h("div", null, h("span", { class: "lab", text: "Month to date" }), h("b", { text: usd0(sum(days, "fbSales")) + " · " + open.length + " day" + (open.length === 1 ? "" : "s") }))));
+  return [head, sm.laborNote ? h("div", { class: "flag" }, h("strong", { text: "Labor incomplete" }), sm.laborNote) : null];
+}
+function kpis(sm) {
+  const prior = mtd("summary").filter(function (d) { return d.date < S.date && num(d.fbSales) > 0; });
+  const avg = prior.length ? sum(prior, "fbSales") / prior.length : 0, mon = asDate(S.date).toLocaleDateString("en-US", { month: "short" });
+  const lab = forDate("labor"), fbHourly = sum(lab.filter(function (r) { return FB_DEPTS.indexOf(r.dept) >= 0; }), "hourly");
+  const check = div(sm.fbSales, sm.covers), hrOnly = div(fbHourly * 100, sm.fbSales);
+  const k = function (label, value, sub) { return h("div", { class: "kpi" }, h("div", { class: "lab", text: label }), h("div", { class: "v", text: value }), h("div", { class: "s" }, sub || " ")); };
+  return h("div", { class: "kpis" },
+    k("F&B sales", usd0(sm.fbSales), avg ? [delta(sm.fbSales, avg, "vs " + mon + " daily avg"), h("div", { text: usd0(avg) + " over " + prior.length + " days" })] : "First day of the month to date"),
+    k("Covers", orDash(sm.covers, n0), check ? "Average check " + usd(check) : ""),
+    k("Labor cost", usd0(sm.labor), "Hourly " + usd0(sm.hourlyLabor) + " · salaried " + usd0(sm.salaryLabor)),
+    k("F&B labor % of sales", orDash(sm.fbLaborPct, pct), hrOnly !== null ? "Hourly staff only " + pct(hrOnly) : "No sales recorded"),
+    k("Sales per labor hour", orDash(sm.salesPerLaborHour, usd), n1(sm.fbLaborHours) + " kitchen and server hours"),
+    k("Exceptions", n0(sm.exceptions), num(sm.flaggedHours) ? n1(sm.flaggedHours) + " punch hours left out" : "Time punches to review"));
+}
+function revenueSec() {
+  const rows = forDate("outlets"), month = mtd("outlets"), tot = sum(rows, "sales");
+  if (!rows.length) return sec("Revenue by outlet", "", false, h("div", { class: "empty", text: "No sales recorded for this day." }));
+  const m = {}; month.forEach(function (r) { m[r.outlet] = (m[r.outlet] || 0) + num(r.sales); });
+  const split = rows.some(function (r) { return !blank(r.food); });
+  const body = rows.slice().sort(function (a, b) { return num(b.sales) - num(a.sales); }).map(function (r) {
+    return [r.outlet, orDash(r.food, usd0), orDash(r.bev, usd0), usd(r.sales), bar(div(r.sales, tot), "var(--s1)"), pct(num(div(r.sales, tot)) * 100), usd0(m[r.outlet])];
+  });
+  return sec("Revenue by outlet", SOURCE[rows[0].source] || "", false, table(
+    [{ t: "Outlet" }, { t: "Food", n: 1, hide: !split }, { t: "Beverage", n: 1, hide: !split }, { t: "Total", n: 1 }, { t: "", b: 1 }, { t: "Share", n: 1 }, { t: "MTD", n: 1 }], body,
+    ["Total F&B", split ? usd0(sum(rows, "food")) : "–", split ? usd0(sum(rows, "bev")) : "–", usd(tot), "", "100.0%", usd0(sum(month, "sales"))]));
+}
+function coversSec(sm) {
+  const rows = forDate("meals"), month = mtd("meals");
+  if (!rows.length) return sec("Covers by meal period", "", false, h("div", { class: "empty", text: "No covers recorded for this day." }));
+  const key = function (r) { return r.outlet + "|" + r.period; }, m = {}; month.forEach(function (r) { m[key(r)] = (m[key(r)] || 0) + num(r.covers); });
+  const top = Math.max.apply(null, rows.map(function (r) { return num(r.covers); }).concat([1]));
+  const body = rows.map(function (r) { const c = div(r.sales, r.covers); return [r.outlet, r.period, n0(r.covers), bar(num(r.covers) / top, "var(--s3)"), usd0(r.sales), c === null ? "–" : usd(c), n0(m[key(r)])]; });
+  const tc = sum(rows, "covers"), ts = sum(rows, "sales"), c = div(ts, tc);
+  return sec("Covers by meal period", rows[0].source === "Recap" ? "Manager count" : "Jonas, lunch before 4 PM", false, table(
+    [{ t: "Outlet" }, { t: "Period" }, { t: "Covers", n: 1 }, { t: "", b: 1 }, { t: "Sales", n: 1, hide: 1 }, { t: "Avg check", n: 1 }, { t: "MTD covers", n: 1 }], body,
+    ["Total", "", n0(tc), "", usd0(ts), c === null ? "–" : usd(c), n0(sum(month, "covers"))]));
+}
+function laborSec() {
+  const rows = forDate("labor"), tot = sum(rows, "labor");
+  if (!rows.length) return sec("Labor by department", "", false, h("div", { class: "empty", text: "No labor loaded for this day." }));
+  const col = function (d) { const i = SERIES.indexOf(d.split(" and ")[0]); return COLORS[i < 0 ? 5 : i]; };
+  const body = rows.map(function (r) { return [h("span", null, h("span", { class: "dot", style: "background:" + col(r.dept) }), r.dept), n0(r.onClock), n1(r.hours), usd0(r.hourly), usd0(r.salary), usd0(r.labor), bar(div(r.labor, tot), col(r.dept))]; });
+  return sec("Labor by department", "Salaried staff at annual salary ÷ 365", false, table(
+    [{ t: "Department" }, { t: "On clock", n: 1, hide: 1 }, { t: "Hours", n: 1 }, { t: "Hourly", n: 1 }, { t: "Salaried", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }], body,
+    ["Total", n0(sum(rows, "onClock")), n1(sum(rows, "hours")), usd0(sum(rows, "hourly")), usd0(sum(rows, "salary")), usd0(tot), ""]));
+}
+function hourData() {
+  const st = forDate("staffing"), hs = forDate("hourly").filter(function (r) { return NON_FB.indexOf(r.area) < 0; });
+  const used = st.filter(function (r) { return SERIES.some(function (s) { return num(r[s]) > 0; }); }).map(function (r) { return num(r.hour); }).concat(hs.map(function (r) { return num(r.hour); }));
+  if (!used.length) return [];
+  const out = [];
+  for (let hr = Math.min.apply(null, used); hr <= Math.max.apply(null, used); hr++) {
+    const s = st.filter(function (r) { return num(r.hour) === hr; })[0] || {}, sales = hs.filter(function (r) { return num(r.hour) === hr; });
+    out.push({ hour: hr, staff: s, hours: SERIES.reduce(function (a, k) { return a + num(s[k]); }, 0), fb: num(s.Kitchen) + num(s.Servers), sales: sum(sales, "sales"), covers: sum(sales, "covers"), hasSales: hs.length > 0 });
+  }
+  return out;
+}
+function hourSec() {
+  const d = hourData();
+  if (!d.length) return sec("Staffing by hour", "", false, h("div", { class: "empty", text: "No time punches loaded for this day." }));
+  const live = SERIES.filter(function (s) { return d.some(function (r) { return num(r.staff[s]) > 0; }); });
+  const staffing = columns(d.map(function (r) { return { label: hourShort(r.hour), title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1),
+    parts: live.map(function (s) { return { v: num(r.staff[s]), c: COLORS[SERIES.indexOf(s)] }; }),
+    tip: live.filter(function (s) { return num(r.staff[s]) > 0; }).map(function (s) { return [s, n1(r.staff[s]) + " h", COLORS[SERIES.indexOf(s)]]; }).concat([["Total", n1(r.hours) + " h"]]) }; }),
+    { label: "Labor hours on the clock by hour and department", fmt: n0, height: 140 });
+  const s = sec(d[0].hasSales ? "Sales and staffing by hour" : "Staffing by hour", "Labor hours on the clock", false);
+  if (d[0].hasSales) s.append(h("div", { class: "cl", text: "F&B sales" }), columns(d.map(function (r) { return { title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1), parts: [{ v: r.sales, c: "var(--ink2)" }], tip: [["F&B sales", usd0(r.sales)], ["Covers", n0(r.covers)]] }; }),
+    { label: "Food and beverage sales by hour", fmt: usd0, height: 90 }), h("div", { class: "cl", text: "Labor hours" }));
+  s.append(staffing, legend(live, live.map(function (x) { return COLORS[SERIES.indexOf(x)]; })));
+  return s;
+}
+function monthSec() {
+  const days = mtd("summary"), open = days.filter(function (d) { return num(d.fbSales) > 0; });
+  const chart = columns(days.map(function (d) { return { label: String(asDate(d.date).getDate()), title: shortDate(d.date), parts: [{ v: num(d.fbSales), c: d.date === S.date ? "var(--accent)" : "var(--mute)" }],
+    tip: [["F&B sales", usd0(d.fbSales)], ["Covers", n0(d.covers)], ["Labor", usd0(d.labor)]], onclick: function () { setDate(d.date); } }; }),
+    { label: "Food and beverage sales by day, month to date", fmt: usd0, height: 130, left: 48 });
+  const fbs = sum(days, "fbSales"), cov = sum(days, "covers"), fbl = sum(days, "fbLabor"), n = Math.max(1, open.length);
+  const c = div(fbs, cov), lp = div(fbl * 100, fbs);
+  return sec("Month to date", open.length + " open days through " + shortDate(S.date), false, chart, table(
+    [{ t: "" }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }, { t: "Avg check", n: 1 }, { t: "Total labor", n: 1 }, { t: "F&B labor %", n: 1 }],
+    [["Month to date", usd0(fbs), n0(cov), c === null ? "–" : usd(c), usd0(sum(days, "labor")), lp === null ? "–" : pct(lp)],
+     ["Average per day", usd0(fbs / n), n0(cov / n), "", usd0(sum(days, "labor") / Math.max(1, days.length)), ""]]));
+}
+function itemsSec() {
+  const rows = forDate("items").filter(function (r) { return NON_FB.indexOf(r.area) < 0; }).sort(function (a, b) { return num(b.sales) - num(a.sales); }).slice(0, 15);
+  if (!rows.length) return sec("Top 15 items sold", "", false, h("div", { class: "empty", text: "No item report was received for this day. This fills in from the nightly Jonas Gross Sales by Item report." }));
+  const top = num(rows[0].sales) || 1;
+  return sec("Top 15 items sold", "Jonas sales categories", false, table(
+    [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Outlet", hide: 1 }, { t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "", b: 1 }],
+    rows.map(function (r, i) { return [h("span", { class: "rk", text: String(i + 1) }), r.item, AREA_LABEL[r.area] || r.area, n0(r.qty), usd0(r.sales), bar(num(r.sales) / top, "var(--s2)")]; })));
+}
+function recapSec(note) {
+  const fields = NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow" && note && note[f[0]]; });
+  const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { go("notes"); } });
+  const s = sec("Manager's recap", note && note.savedBy ? "From " + note.savedBy + (note.savedAt ? ", " + note.savedAt : "") : "", true);
+  s.append(fields.length ? h("div", { class: "recap" }, fields.map(function (f) { return h("div", null, h("div", { class: "lab", text: f[1] }), h("p", { text: note[f[0]] })); })) : h("div", { class: "empty", text: "No manager notes have been saved for this day." }), edit);
+  return s;
+}
+function staffSec() {
+  const rows = forDate("staff");
+  const s = sec("Staff on the clock", rows.length ? rows.length + " hourly staff, first clock-in to last clock-out" : "", true);
+  if (!rows.length) { s.append(h("div", { class: "empty", text: "No time punches loaded for this day." })); return s; }
+  const box = h("div", { class: "staff" }), depts = [];
+  rows.forEach(function (r) { if (depts.indexOf(r.dept) < 0) depts.push(r.dept); });
+  depts.forEach(function (d) { const list = rows.filter(function (r) { return r.dept === d; });
+    box.append(h("div", null, h("h3", { text: d + " (" + list.length + ")" }), h("ul", null, list.map(function (r) { return h("li", null, h("span", { text: r.name }), h("span", { text: r["in"] + " – " + r.out })); })))); });
+  s.append(box); return s;
+}
+function exceptionsSec() {
+  const rows = forDate("exceptions");
+  if (!rows.length) return sec("Exceptions", "", true, h("div", { class: "empty", text: "Nothing to review for this day." }));
+  return sec("Exceptions", "Time punches and records to correct in BambooHR", true, table(
+    [{ t: "Type" }, { t: "Who" }, { t: "Department", hide: 1 }, { t: "Detail", wrap: 1 }, { t: "Hours left out", n: 1 }],
+    rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (EX_COLOR[r.type] || "var(--mute)") }), r.type), r.who, r.dept, r.detail, num(r.hours) ? n1(r.hours) : "–"]; })));
+}
+function tomorrowSec(note) {
+  return sec("Tomorrow: reservations and events", "", true, note && note.tomorrow ? h("div", { class: "recap", style: "columns:1" }, h("div", null, h("p", { text: note.tomorrow }))) : h("div", { class: "empty", text: "Nothing entered yet. Managers can add tomorrow's reservations and events under Manager notes." }));
+}
+function viewReport() {
+  const sm = forDate("summary")[0] || {}, note = noteFor(S.date);
+  return header(sm, note).concat([kpis(sm), h("div", { class: "grid" }, revenueSec(), coversSec(sm), laborSec(), hourSec(), monthSec(), itemsSec(), recapSec(note), tomorrowSec(note), staffSec(), exceptionsSec())]);
+}
+
+// ---------- by hour ----------
+function viewHours() {
+  const sm = forDate("summary")[0] || {}, d = hourData(), live = SERIES.filter(function (s) { return d.some(function (r) { return num(r.staff[s]) > 0; }); });
+  const hasSales = d.length && d[0].hasSales;
+  const heads = [{ t: "Hour" }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }].concat(live.map(function (s) { return { t: s, n: 1, hide: FB_DEPTS.indexOf(s) < 0 }; }), [{ t: "Labor hours", n: 1 }, { t: "Sales per F&B labor hr", n: 1 }]);
+  const rows = d.map(function (r) { const p = div(r.sales, r.fb);
+    return [hourLabel(r.hour), hasSales ? usd0(r.sales) : "–", hasSales ? n0(r.covers) : "–"].concat(live.map(function (s) { return num(r.staff[s]) ? n1(r.staff[s]) : "–"; }), [n1(r.hours), hasSales && p !== null ? usd(p) : "–"]); });
+  const fb = sum(d, "fb"), p = div(sum(d, "sales"), fb);
+  const foot = ["Total", hasSales ? usd0(sum(d, "sales")) : "–", hasSales ? n0(sum(d, "covers")) : "–"].concat(live.map(function (s) { return n1(d.reduce(function (a, r) { return a + num(r.staff[s]); }, 0)); }), [n1(sum(d, "hours")), hasSales && p !== null ? usd(p) : "–"]);
+  return header(sm, noteFor(S.date)).concat([h("div", { class: "grid" }, sec("Sales and labor by hour", hasSales ? "Jonas Net Sales by Hour and BambooHR punches" : "No hourly sales report received for this day; labor hours only", true,
+    d.length ? table(heads, rows, foot) : h("div", { class: "empty", text: "No hourly detail loaded for this day." })), hourSec())]);
+}
+
+// ---------- history ----------
+function viewHistory() {
+  const m = S.date.slice(0, 7), months = []; dates().forEach(function (d) { if (months.indexOf(d.slice(0, 7)) < 0) months.push(d.slice(0, 7)); });
+  const days = all("summary").filter(function (d) { return d.date.slice(0, 7) === m; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  const pick = h("div", { class: "past noprint" }, months.map(function (x) { return h("button", { class: "btn", type: "button", disabled: x === m, text: monthName(x), onclick: function () { const ds = dates().filter(function (d) { return d.slice(0, 7) === x; }); setDate(ds[ds.length - 1]); } }); }));
+  const rows = days.map(function (d) { const c = div(d.fbSales, d.covers);
+    const r = [shortDate(d.date), usd0(d.fbSales), n0(d.covers), c === null ? "–" : usd(c), n1(d.laborHours), usd0(d.labor), orDash(d.fbLaborPct, pct), orDash(d.salesPerLaborHour, usd), num(d.exceptions) ? n0(d.exceptions) : "–"];
+    r.cls = "click" + (d.date === S.date ? " sel" : ""); r.onclick = function () { S.tab = "report"; setDate(d.date); window.scrollTo(0, 0); }; return r; });
+  const fbs = sum(days, "fbSales"), cov = sum(days, "covers"), c = div(fbs, cov), lp = div(sum(days, "fbLabor") * 100, fbs), sp = div(fbs, sum(days, "fbLaborHours"));
+  const chart = columns(days.map(function (d) { return { label: String(asDate(d.date).getDate()), title: shortDate(d.date), parts: [{ v: num(d.fbSales), c: d.date === S.date ? "var(--accent)" : "var(--mute)" }], tip: [["F&B sales", usd0(d.fbSales)], ["Covers", n0(d.covers)]], onclick: function () { setDate(d.date); } }; }),
+    { label: "Food and beverage sales by day", fmt: usd0, height: 150, left: 48 });
+  return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · History" }), h("h1", { text: monthName(m) }), h("div", { class: "sub", text: "The Plantation at Ponte Vedra Beach · select a day to open its report" })), pick),
+    h("div", { class: "grid" }, sec("F&B sales by day", "", true, chart), sec("Daily results", days.length + " days loaded", true, table(
+      [{ t: "Day" }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }, { t: "Avg check", n: 1, hide: 1 }, { t: "Labor hours", n: 1, hide: 1 }, { t: "Total labor", n: 1 }, { t: "F&B labor %", n: 1 }, { t: "Sales / labor hr", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }], rows,
+      ["Month", usd0(fbs), n0(cov), c === null ? "–" : usd(c), n1(sum(days, "laborHours")), usd0(sum(days, "labor")), lp === null ? "–" : pct(lp), sp === null ? "–" : usd(sp), n0(sum(days, "exceptions"))])))];
+}
+
+// ---------- manager notes ----------
+function startDraft() {
+  const n = noteFor(S.date) || {};
+  S.draft = { base: n.savedAt || "" };
+  HEAD_FIELDS.concat(NOTE_FIELDS).forEach(function (f) { S.draft[f[0]] = n[f[0]] || ""; });
+  S.draft.savedBy = ""; S.dirty = false; S.conflict = null; S.msg = null;
+}
+function viewNotes() {
+  if (!S.draft) startDraft();
+  const d = S.draft;
+  const field = function (f, area) {
+    const input = h(area ? "textarea" : "input", { name: f[0], value: d[f[0]], maxlength: 4000, oninput: function (e) { d[f[0]] = e.target.value; setDirty(true); } });
+    return h("label", { class: "f" }, f[1], input);
+  };
+  const form = h("form", { class: "notes", onsubmit: function (e) { e.preventDefault(); saveNotes(false); } });
+  form.append(h("div", { class: "row3" }, HEAD_FIELDS.map(function (f) { return field(f, false); })));
+  NOTE_FIELDS.forEach(function (f) { form.append(field(f, true)); });
+  const bar = h("div", { class: "savebar" });
+  bar.append(h("label", { class: "f", style: "min-width:170px" }, "Your name", h("input", { name: "savedBy", value: d.savedBy, required: true, maxlength: 60, autocomplete: "name", oninput: function (e) { d.savedBy = e.target.value; } })));
+  bar.append(h("button", { class: "btn primary", type: "submit", id: "savebtn", disabled: S.saving, text: S.saving ? "Saving…" : "Save notes" }));
+  if (S.conflict) {
+    bar.append(h("span", { class: "status bad", text: (S.conflict.savedBy || "Someone") + " saved these notes at " + (S.conflict.savedAt || "an unknown time") + ", after you opened them." }),
+      h("button", { class: "btn", type: "button", text: "Load their version", onclick: function () { upsertNote(S.conflict); startDraft(); render(); } }),
+      h("button", { class: "btn", type: "button", text: "Save mine anyway", onclick: function () { saveNotes(true); } }));
+  } else bar.append(h("span", { class: "status" + (S.msg && S.msg.bad ? " bad" : ""), id: "savemsg", role: "status", text: S.msg ? S.msg.text : S.dirty ? "Unsaved changes" : "" }));
+  form.append(bar);
+  const past = all("notes").map(function (n) { return n.date; }).sort().reverse().slice(0, 31);
+  return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Manager notes" }), h("h1", { text: longDate(S.date) }),
+      h("div", { class: "sub", text: "Sales, covers and labor fill in from Jonas and BambooHR. Add what the systems can't know. Use member numbers rather than names." }))),
+    h("div", { class: "grid" }, sec("Notes for the day", "Saved notes appear on the flash report", true, form),
+      sec("Days with notes", "Open a day to read or change its notes", true, past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." })))];
+}
+function upsertNote(row) { S.data.notes = all("notes").filter(function (n) { return n.date !== row.date; }).concat([row]); }
+function saveNotes(force) {
+  const d = S.draft; if (!d || S.saving) return;
+  if (!d.savedBy.trim()) { S.msg = { bad: true, text: "Add your name before saving." }; render(); return; }
+  const data = {}; HEAD_FIELDS.concat(NOTE_FIELDS).forEach(function (f) { data[f[0]] = d[f[0]]; }); data.savedBy = d.savedBy.trim();
+  S.saving = true; S.msg = null; S.conflict = null; render();
+  const done = function (res) {
+    S.saving = false;
+    if (res.conflict) { S.conflict = res.current; render(); return; }
+    upsertNote(res.saved); S.draft.base = res.saved.savedAt; S.dirty = false;
+    S.msg = { text: "Saved " + res.saved.savedAt + " by " + res.saved.savedBy + (S.demo ? " (preview only, not kept)" : "") };
+    render();
+  };
+  if (S.demo) {
+    const now = new Date(); const pad = function (n) { return String(n).padStart(2, "0"); };
+    done({ saved: Object.assign({ date: S.date }, data, { savedAt: now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()) }) });
+    return;
+  }
+  flashPost("saveNotes", { date: S.date, baseSavedAt: d.base, force: !!force, data: data }).then(done).catch(function (e) {
+    S.saving = false; S.msg = { bad: true, text: "Not saved: " + (e.message || e) + ". Your text is still here; try again." }; render();
+  });
+}
+function setDirty(v) {
+  if (S.dirty === v) return;
+  S.dirty = v; S.msg = null;
+  const m = document.getElementById("savemsg");
+  if (m) { m.className = "status"; m.textContent = v ? "Unsaved changes" : ""; }
+}
+
+// ---------- shell ----------
+function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); }
+function setDate(date) {
+  if (S.dirty && date !== S.date) { S.tab = "notes"; S.msg = { bad: true, text: "Save your notes first, or reload the page to discard them." }; render(); return; }
+  S.date = date; S.picked = true; S.draft = null; S.msg = null; S.conflict = null; render();
+}
+function printReport() { if (S.tab !== "report") { S.tab = "report"; render(); } setTimeout(function () { window.print(); }, 60); }
+function render() {
+  hideTip();
+  const ds = dates(), i = ds.indexOf(S.date), sm = forDate("summary")[0] || {};
+  document.title = (S.date ? "Daily Flash " + S.date : "Daily Flash Report") + " · The Plantation at Ponte Vedra Beach";
+  document.getElementById("bar").replaceChildren(
+    h("div", { class: "grp" }, h("span", { class: "lab", text: "Day" }), h("div", { class: "seg" },
+      h("button", { type: "button", "aria-label": "Previous day", disabled: i <= 0, text: "‹", onclick: function () { setDate(ds[i - 1]); } }),
+      h("select", { "aria-label": "Day", onchange: function (e) { setDate(e.target.value); } }, ds.slice().reverse().map(function (d) { return h("option", { value: d, text: shortDate(d) + ", " + d.slice(0, 4), selected: d === S.date }); })),
+      h("button", { type: "button", "aria-label": "Next day", disabled: i < 0 || i >= ds.length - 1, text: "›", onclick: function () { setDate(ds[i + 1]); } }))),
+    h("div", { class: "grp" }, h("span", { class: "lab", text: "View" }), h("div", { class: "seg" }, TABS.map(function (t) { return h("button", { type: "button", "aria-pressed": String(S.tab === t[0]), text: t[1], onclick: function () { go(t[0]); } }); }))),
+    h("span", { class: "sp" }), h("span", { class: "st", text: S.loadedAt ? "Data loaded " + S.loadedAt : "" }),
+    h("button", { class: "btn primary", type: "button", text: "Download PDF", onclick: printReport }));
+  document.getElementById("banner").replaceChildren(S.demo ? h("div", { class: "note demo" }, h("strong", { text: "Preview copy" }), "The data is built into this file. Notes saved here are not kept.") : "");
+  const view = document.getElementById("view");
+  const kids = !S.date ? [h("div", { class: "empty", text: "No days have been loaded yet." })] : S.tab === "hours" ? viewHours() : S.tab === "history" ? viewHistory() : S.tab === "notes" ? viewNotes() : viewReport();
+  view.replaceChildren.apply(view, kids.filter(Boolean));
+  redraw();
+  document.getElementById("foot").textContent = "Sales are point-of-sale figures, not ledger revenue" + (sm.salesSource ? " (" + sm.salesSource + ")" : "") + ". Labor is BambooHR punch hours at each person's current rate plus salaried staff at annual salary ÷ 365; it leaves out service charge, payroll taxes, benefits and overtime premium. Build " + BUILD + ".";
+}
+function redraw() { document.querySelectorAll("#view .chart").forEach(function (el) { if (el._draw) el._draw(); }); }
+function fail(msg) {
+  document.getElementById("view").replaceChildren(h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report" }), h("h1", { text: "The report could not load" }), h("div", { class: "sub", text: msg }))),
+    h("p", null, h("button", { class: "btn", type: "button", text: "Try again", onclick: function () { location.reload(); } })));
+}
+function accept(data, fromCache) {
+  S.data = data; const ds = dates();
+  // Open on the newest day unless the reader has picked one or is in the middle of typing notes.
+  if (!S.dirty && (!S.picked || ds.indexOf(S.date) < 0)) S.date = ds[ds.length - 1] || null;
+  if (!fromCache) S.loadedAt = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (!S.dirty) render();
+}
+function start() {
+  if (!FLASH_API) {
+    if (window.FLASH_DEMO_DATA) { S.demo = true; accept(window.FLASH_DEMO_DATA); }
+    else fail("config.js has no address for the data yet. Add the Apps Script /exec address to config.js.");
+    return;
+  }
+  try { const c = localStorage.getItem("flash-cache"); if (c) accept(JSON.parse(c), true); } catch (e) { /* no cache available */ }
+  FLASH_EARLY.then(function (data) {
+    if (data.__error) { if (!S.data) fail("The data service did not answer (" + data.__error + ")."); return; }
+    accept(data);
+    try { localStorage.setItem("flash-cache", JSON.stringify(data)); } catch (e) { /* cache is optional */ }
+  });
+}
+let resizeT = null;
+window.addEventListener("resize", function () { clearTimeout(resizeT); resizeT = setTimeout(redraw, 120); });
+window.addEventListener("beforeprint", redraw);
+window.addEventListener("afterprint", redraw);
+window.addEventListener("beforeunload", function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// Auto-update: when a newer index.html has been uploaded, reload (never while notes are unsaved).
+function checkBuild() {
+  if (S.demo || S.dirty || !/^https?:$/.test(location.protocol)) return;
+  fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
+    const m = t.match(/const BUILD = "([^"]+)"/);
+    if (m && m[1] !== BUILD && !S.dirty) location.reload();
+  }).catch(function () { /* offline: try again later */ });
+}
+setInterval(checkBuild, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) checkBuild(); });
+start();
+</script>
+</body>
+</html>
