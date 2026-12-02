@@ -168,7 +168,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-11-25a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-02a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -194,8 +194,14 @@ const usd0 = function (v) { return num(v).toLocaleString("en-US", { style: "curr
 const n1 = function (v) { return num(v).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
 const n0 = function (v) { return num(v).toLocaleString("en-US", { maximumFractionDigits: 0 }); };
 const pct = function (v) { return n1(v) + "%"; };
-const blank = function (v) { return v === "" || v === null || v === undefined; };
-const orDash = function (v, f) { return blank(v) ? "–" : f(v); };
+const NA = "N/A";                                                                // shown wherever a figure was not received (never $0 or 0)
+const blank = function (v) { return v === "" || v === null || v === undefined || (typeof v === "string" && v.trim().toUpperCase() === NA); };
+const orDash = function (v, f) { return blank(v) ? NA : f(v); };
+// A day's sales: "missing" (no report received), "partial" (some areas only), "zero" (report received, no F&B sales) or "ok".
+function salesState(sm) { if (!sm || blank(sm.fbSales)) return "missing"; if (/partial/i.test(sm.salesSource || "")) return "partial"; return num(sm.fbSales) > 0 ? "ok" : "zero"; }
+function partialText(sm) { const m = /partial:\s*(.*)$/i.exec((sm && sm.salesSource) || ""); return m ? m[1] : "some areas only"; }
+function gapNote(days) { const miss = days.filter(function (d) { return salesState(d) === "missing"; }).length, part = days.filter(function (d) { return salesState(d) === "partial"; }).length;
+  return (miss ? " · " + miss + " day" + (miss === 1 ? "" : "s") + " N/A" : "") + (part ? " · " + part + " partial" : ""); }
 const div = function (a, b) { return num(b) ? num(a) / num(b) : null; };
 const hourLabel = function (hr) { const x = num(hr) % 24; return (x % 12 === 0 ? 12 : x % 12) + (x < 12 ? " AM" : " PM"); };
 const hourShort = function (hr) { const x = num(hr) % 24; return (x % 12 === 0 ? 12 : x % 12) + (x < 12 ? "a" : "p"); };
@@ -250,7 +256,7 @@ function sec(title, note, wide) {
 // heads: [{t: label, n: right-aligned number, b: bar column, hide: drop on phones}]; rows: arrays of cells (may carry .cls / .onclick)
 function table(heads, rows, foot) {
   const cls = function (i, extra) { const c = heads[i] || {}; return ((c.n ? "n " : "") + (c.b ? "b " : "") + (c.wrap ? "w " : "") + (c.hide ? "hs " : "") + (extra || "")).trim() || null; };
-  const line = function (r) { return h("tr", { class: r.cls || null, onclick: r.onclick || null }, r.map(function (c, i) { return h("td", { class: cls(i, c === "–" ? "dim" : "") }, c); })); };
+  const line = function (r) { return h("tr", { class: r.cls || null, onclick: r.onclick || null }, r.map(function (c, i) { return h("td", { class: cls(i, c === "–" || c === NA ? "dim" : "") }, c); })); };
   const t = h("table", { class: "t" }, h("thead", null, h("tr", null, heads.map(function (c, i) { return h("th", { scope: "col", class: cls(i), text: c.t }); }))), h("tbody", null, rows.map(line)));
   if (foot) t.append(h("tfoot", null, line(foot)));
   return h("div", { class: "tw" }, t);
@@ -304,51 +310,58 @@ function header(sm, note) {
   const head = h("div", { class: "head" },
     h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Food & beverage" }), h("h1", { text: longDate(S.date) }), h("div", { class: "sub", text: "The Plantation at Ponte Vedra Beach" })),
     h("div", { class: "meta" },
-      h("div", null, h("span", { class: "lab", text: "Weather" }), h("b", { text: n.weather || "–" })),
-      h("div", null, h("span", { class: "lab", text: "Managers on duty" }), h("b", { text: mgr || "–" })),
-      h("div", null, h("span", { class: "lab", text: "Month to date" }), h("b", { text: usd0(sum(days, "fbSales")) + " · " + open.length + " day" + (open.length === 1 ? "" : "s") }))));
-  return [head, sm.laborNote ? h("div", { class: "flag" }, h("strong", { text: "Labor incomplete" }), sm.laborNote) : null];
+      h("div", null, h("span", { class: "lab", text: "Weather" }), h("b", { text: n.weather || NA })),
+      h("div", null, h("span", { class: "lab", text: "Managers on duty" }), h("b", { text: mgr || NA })),
+      h("div", null, h("span", { class: "lab", text: "Month to date" }), h("b", { text: usd0(sum(days, "fbSales")) + " · " + open.length + " day" + (open.length === 1 ? "" : "s") + gapNote(days) }))));
+  const st = sm.date ? salesState(sm) : "ok";
+  return [head,
+    st === "missing" ? h("div", { class: "flag" }, h("strong", { text: "Sales N/A" }), "No sales report has been received for this day. Sales, covers and the figures built on them show N/A, not $0.") : null,
+    st === "partial" ? h("div", { class: "flag" }, h("strong", { text: "Sales incomplete" }), "Only part of this day's sales report has been received (" + partialText(sm) + "). Sales and covers are understated until the rest arrives.") : null,
+    sm.laborNote ? h("div", { class: "flag" }, h("strong", { text: "Labor incomplete" }), sm.laborNote) : null];
 }
 function kpis(sm) {
-  const prior = mtd("summary").filter(function (d) { return d.date < S.date && num(d.fbSales) > 0; });
+  const prior = mtd("summary").filter(function (d) { return d.date < S.date && salesState(d) === "ok"; }), st = salesState(sm);
   const avg = prior.length ? sum(prior, "fbSales") / prior.length : 0, mon = asDate(S.date).toLocaleDateString("en-US", { month: "short" });
   const lab = forDate("labor"), fbHourly = sum(lab.filter(function (r) { return FB_DEPTS.indexOf(r.dept) >= 0; }), "hourly");
   const check = div(sm.fbSales, sm.covers), hrOnly = div(fbHourly * 100, sm.fbSales);
   const k = function (label, value, sub) { return h("div", { class: "kpi" }, h("div", { class: "lab", text: label }), h("div", { class: "v", text: value }), h("div", { class: "s" }, sub || " ")); };
   return h("div", { class: "kpis" },
-    k("F&B sales", usd0(sm.fbSales), avg ? [delta(sm.fbSales, avg, "vs " + mon + " daily avg"), h("div", { text: usd0(avg) + " over " + prior.length + " days" })] : "First day of the month to date"),
-    k("Covers", orDash(sm.covers, n0), check ? "Average check " + usd(check) : ""),
+    k("F&B sales", orDash(sm.fbSales, usd0), st === "missing" ? "No sales report received" : st === "partial" ? "Partial: " + partialText(sm) :
+      avg ? [delta(sm.fbSales, avg, "vs " + mon + " daily avg"), h("div", { text: usd0(avg) + " over " + prior.length + " days" })] : "First day of the month to date"),
+    k("Covers", orDash(sm.covers, n0), check ? "Average check " + usd(check) : "Average check " + NA),
     k("Labor cost", usd0(sm.labor), "Hourly " + usd0(sm.hourlyLabor) + " · salaried " + usd0(sm.salaryLabor)),
-    k("F&B labor % of sales", orDash(sm.fbLaborPct, pct), hrOnly !== null ? "Hourly staff only " + pct(hrOnly) : "No sales recorded"),
+    k("F&B labor % of sales", orDash(sm.fbLaborPct, pct), hrOnly !== null ? "Hourly staff only " + pct(hrOnly) : st === "missing" ? "No sales report received" : "No F&B sales this day"),
     k("Sales per labor hour", orDash(sm.salesPerLaborHour, usd), n1(sm.fbLaborHours) + " kitchen and server hours"),
     k("Exceptions", n0(sm.exceptions), num(sm.flaggedHours) ? n1(sm.flaggedHours) + " punch hours left out" : "Time punches to review"));
 }
-function revenueSec() {
+function revenueSec(sm) {
   const rows = forDate("outlets"), month = mtd("outlets"), tot = sum(rows, "sales");
-  if (!rows.length) return sec("Revenue by outlet", "", false, h("div", { class: "empty", text: "No sales recorded for this day." }));
+  const st = salesState(sm), pnote = st === "partial" ? "Partial: " + partialText(sm) + " · " : "";
+  if (!rows.length) return sec("Revenue by outlet", "", false, h("div", { class: "empty", text: st === "missing" ? NA + ": no sales report has been received for this day." : "No F&B sales for this day ($0)." }));
   const m = {}; month.forEach(function (r) { m[r.outlet] = (m[r.outlet] || 0) + num(r.sales); });
   const split = rows.some(function (r) { return !blank(r.food); });
   const body = rows.slice().sort(function (a, b) { return num(b.sales) - num(a.sales); }).map(function (r) {
     return [r.outlet, orDash(r.food, usd0), orDash(r.bev, usd0), usd(r.sales), bar(div(r.sales, tot), "var(--s1)"), pct(num(div(r.sales, tot)) * 100), usd0(m[r.outlet])];
   });
-  return sec("Revenue by outlet", SOURCE[rows[0].source] || "", false, table(
+  return sec("Revenue by outlet", pnote + (SOURCE[rows[0].source] || ""), false, table(
     [{ t: "Outlet" }, { t: "Food", n: 1, hide: !split }, { t: "Beverage", n: 1, hide: !split }, { t: "Total", n: 1 }, { t: "", b: 1 }, { t: "Share", n: 1 }, { t: "MTD", n: 1 }], body,
-    ["Total F&B", split ? usd0(sum(rows, "food")) : "–", split ? usd0(sum(rows, "bev")) : "–", usd(tot), "", "100.0%", usd0(sum(month, "sales"))]));
+    ["Total F&B", split && rows.every(function (r) { return !blank(r.food); }) ? usd0(sum(rows, "food")) : NA, split && rows.every(function (r) { return !blank(r.bev); }) ? usd0(sum(rows, "bev")) : NA, usd(tot), "", "100.0%", usd0(sum(month, "sales"))]));
 }
 function coversSec(sm) {
   const rows = forDate("meals"), month = mtd("meals");
-  if (!rows.length) return sec("Covers by meal period", "", false, h("div", { class: "empty", text: "No covers recorded for this day." }));
+  const st = salesState(sm), pnote = st === "partial" ? "Partial: " + partialText(sm) + " · " : "";
+  if (!rows.length) return sec("Covers by meal period", "", false, h("div", { class: "empty", text: blank(sm.covers) ? NA + ": no covers have been reported for this day." : "No covers for this day (0)." }));
   const key = function (r) { return r.outlet + "|" + r.period; }, m = {}; month.forEach(function (r) { m[key(r)] = (m[key(r)] || 0) + num(r.covers); });
   const top = Math.max.apply(null, rows.map(function (r) { return num(r.covers); }).concat([1]));
-  const body = rows.map(function (r) { const c = div(r.sales, r.covers); return [r.outlet, r.period, n0(r.covers), bar(num(r.covers) / top, "var(--s3)"), usd0(r.sales), c === null ? "–" : usd(c), n0(m[key(r)])]; });
+  const body = rows.map(function (r) { const c = div(r.sales, r.covers); return [r.outlet, r.period, n0(r.covers), bar(num(r.covers) / top, "var(--s3)"), usd0(r.sales), c === null ? NA : usd(c), n0(m[key(r)])]; });
   const tc = sum(rows, "covers"), ts = sum(rows, "sales"), c = div(ts, tc);
-  return sec("Covers by meal period", rows[0].source === "Recap" ? "Manager count" : "Jonas, lunch before 4 PM", false, table(
+  return sec("Covers by meal period", pnote + (rows[0].source === "Recap" ? "Manager count" : "Jonas, lunch before 4 PM"), false, table(
     [{ t: "Outlet" }, { t: "Period" }, { t: "Covers", n: 1 }, { t: "", b: 1 }, { t: "Sales", n: 1, hide: 1 }, { t: "Avg check", n: 1 }, { t: "MTD covers", n: 1 }], body,
-    ["Total", "", n0(tc), "", usd0(ts), c === null ? "–" : usd(c), n0(sum(month, "covers"))]));
+    ["Total", "", n0(tc), "", usd0(ts), c === null ? NA : usd(c), n0(sum(month, "covers"))]));
 }
 function laborSec() {
   const rows = forDate("labor"), tot = sum(rows, "labor");
-  if (!rows.length) return sec("Labor by department", "", false, h("div", { class: "empty", text: "No labor loaded for this day." }));
+  if (!rows.length) return sec("Labor by department", "", false, h("div", { class: "empty", text: NA + ": no labor loaded for this day." }));
   const col = function (d) { const i = SERIES.indexOf(d.split(" and ")[0]); return COLORS[i < 0 ? 5 : i]; };
   const body = rows.map(function (r) { return [h("span", null, h("span", { class: "dot", style: "background:" + col(r.dept) }), r.dept), n0(r.onClock), n1(r.hours), usd0(r.hourly), usd0(r.salary), usd0(r.labor), bar(div(r.labor, tot), col(r.dept))]; });
   return sec("Labor by department", "Salaried staff at annual salary ÷ 365", false, table(
@@ -368,7 +381,8 @@ function hourData() {
 }
 function hourSec() {
   const d = hourData();
-  if (!d.length) return sec("Staffing by hour", "", false, h("div", { class: "empty", text: "No time punches loaded for this day." }));
+  const st = salesState(forDate("summary")[0]);
+  if (!d.length) return sec("Staffing by hour", "", false, h("div", { class: "empty", text: NA + ": no time punches loaded for this day." }));
   const live = SERIES.filter(function (s) { return d.some(function (r) { return num(r.staff[s]) > 0; }); });
   const staffing = columns(d.map(function (r) { return { label: hourShort(r.hour), title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1),
     parts: live.map(function (s) { return { v: num(r.staff[s]), c: COLORS[SERIES.indexOf(s)] }; }),
@@ -377,24 +391,25 @@ function hourSec() {
   const s = sec(d[0].hasSales ? "Sales and staffing by hour" : "Staffing by hour", "Labor hours on the clock", false);
   if (d[0].hasSales) s.append(h("div", { class: "cl", text: "F&B sales" }), columns(d.map(function (r) { return { title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1), parts: [{ v: r.sales, c: "var(--ink2)" }], tip: [["F&B sales", usd0(r.sales)], ["Covers", n0(r.covers)]] }; }),
     { label: "Food and beverage sales by hour", fmt: usd0, height: 90 }), h("div", { class: "cl", text: "Labor hours" }));
+  if (!d[0].hasSales && st !== "zero") s.append(h("div", { class: "cl", text: "F&B sales by hour: " + NA + " (no hourly sales report received for this day)" }), h("div", { class: "cl", text: "Labor hours" }));
   s.append(staffing, legend(live, live.map(function (x) { return COLORS[SERIES.indexOf(x)]; })));
   return s;
 }
 function monthSec() {
-  const days = mtd("summary"), open = days.filter(function (d) { return num(d.fbSales) > 0; });
+  const days = mtd("summary"), open = days.filter(function (d) { return num(d.fbSales) > 0; }), known = days.filter(function (d) { return !blank(d.fbSales); });
   const chart = columns(days.map(function (d) { return { label: String(asDate(d.date).getDate()), title: shortDate(d.date), parts: [{ v: num(d.fbSales), c: d.date === S.date ? "var(--accent)" : "var(--mute)" }],
-    tip: [["F&B sales", usd0(d.fbSales)], ["Covers", n0(d.covers)], ["Labor", usd0(d.labor)]], onclick: function () { setDate(d.date); } }; }),
+    tip: [["F&B sales", orDash(d.fbSales, usd0) + (salesState(d) === "partial" ? " (partial)" : "")], ["Covers", orDash(d.covers, n0)], ["Labor", usd0(d.labor)]], onclick: function () { setDate(d.date); } }; }),
     { label: "Food and beverage sales by day, month to date", fmt: usd0, height: 130, left: 48 });
-  const fbs = sum(days, "fbSales"), cov = sum(days, "covers"), fbl = sum(days, "fbLabor"), n = Math.max(1, open.length);
+  const fbs = sum(days, "fbSales"), cov = sum(days, "covers"), fbl = sum(known, "fbLabor"), n = Math.max(1, open.length);
   const c = div(fbs, cov), lp = div(fbl * 100, fbs);
-  return sec("Month to date", open.length + " open days through " + shortDate(S.date), false, chart, table(
+  return sec("Month to date", open.length + " open day" + (open.length === 1 ? "" : "s") + " through " + shortDate(S.date) + gapNote(days), false, chart, table(
     [{ t: "" }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }, { t: "Avg check", n: 1 }, { t: "Total labor", n: 1 }, { t: "F&B labor %", n: 1 }],
-    [["Month to date", usd0(fbs), n0(cov), c === null ? "–" : usd(c), usd0(sum(days, "labor")), lp === null ? "–" : pct(lp)],
+    [["Month to date", usd0(fbs), n0(cov), c === null ? NA : usd(c), usd0(sum(days, "labor")), lp === null ? NA : pct(lp)],
      ["Average per day", usd0(fbs / n), n0(cov / n), "", usd0(sum(days, "labor") / Math.max(1, days.length)), ""]]));
 }
-function itemsSec() {
+function itemsSec(sm) {
   const rows = forDate("items").filter(function (r) { return NON_FB.indexOf(r.area) < 0; }).sort(function (a, b) { return num(b.sales) - num(a.sales); }).slice(0, 15);
-  if (!rows.length) return sec("Top 15 items sold", "", false, h("div", { class: "empty", text: "No item report was received for this day. This fills in from the nightly Jonas Gross Sales by Item report." }));
+  if (!rows.length) return sec("Top 15 items sold", "", false, h("div", { class: "empty", text: salesState(sm) === "zero" ? "No F&B items sold this day." : NA + ": item detail comes from the Jonas Sales by Category report, which was not received for this day." }));
   const top = num(rows[0].sales) || 1;
   return sec("Top 15 items sold", "Jonas sales categories", false, table(
     [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Outlet", hide: 1 }, { t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "", b: 1 }],
@@ -410,7 +425,7 @@ function recapSec(note) {
 function staffSec() {
   const rows = forDate("staff");
   const s = sec("Staff on the clock", rows.length ? rows.length + " hourly staff, first clock-in to last clock-out" : "", true);
-  if (!rows.length) { s.append(h("div", { class: "empty", text: "No time punches loaded for this day." })); return s; }
+  if (!rows.length) { s.append(h("div", { class: "empty", text: NA + ": no time punches loaded for this day." })); return s; }
   const box = h("div", { class: "staff" }), depts = [];
   rows.forEach(function (r) { if (depts.indexOf(r.dept) < 0) depts.push(r.dept); });
   depts.forEach(function (d) { const list = rows.filter(function (r) { return r.dept === d; });
@@ -422,27 +437,27 @@ function exceptionsSec() {
   if (!rows.length) return sec("Exceptions", "", true, h("div", { class: "empty", text: "Nothing to review for this day." }));
   return sec("Exceptions", "Time punches and records to correct in BambooHR", true, table(
     [{ t: "Type" }, { t: "Who" }, { t: "Department", hide: 1 }, { t: "Detail", wrap: 1 }, { t: "Hours left out", n: 1 }],
-    rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (EX_COLOR[r.type] || "var(--mute)") }), r.type), r.who, r.dept, r.detail, num(r.hours) ? n1(r.hours) : "–"]; })));
+    rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (EX_COLOR[r.type] || "var(--mute)") }), r.type), r.who, r.dept, r.detail, n1(r.hours)]; })));
 }
 function tomorrowSec(note) {
   return sec("Tomorrow: reservations and events", "", true, note && note.tomorrow ? h("div", { class: "recap", style: "columns:1" }, h("div", null, h("p", { text: note.tomorrow }))) : h("div", { class: "empty", text: "Nothing entered yet. Managers can add tomorrow's reservations and events under Manager notes." }));
 }
 function viewReport() {
   const sm = forDate("summary")[0] || {}, note = noteFor(S.date);
-  return header(sm, note).concat([kpis(sm), h("div", { class: "grid" }, revenueSec(), coversSec(sm), laborSec(), hourSec(), monthSec(), itemsSec(), recapSec(note), tomorrowSec(note), staffSec(), exceptionsSec())]);
+  return header(sm, note).concat([kpis(sm), h("div", { class: "grid" }, revenueSec(sm), coversSec(sm), laborSec(), hourSec(), monthSec(), itemsSec(sm), recapSec(note), tomorrowSec(note), staffSec(), exceptionsSec())]);
 }
 
 // ---------- by hour ----------
 function viewHours() {
   const sm = forDate("summary")[0] || {}, d = hourData(), live = SERIES.filter(function (s) { return d.some(function (r) { return num(r.staff[s]) > 0; }); });
-  const hasSales = d.length && d[0].hasSales;
+  const st = salesState(sm), hasSales = d.length && (d[0].hasSales || st === "zero");
   const heads = [{ t: "Hour" }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }].concat(live.map(function (s) { return { t: s, n: 1, hide: FB_DEPTS.indexOf(s) < 0 }; }), [{ t: "Labor hours", n: 1 }, { t: "Sales per F&B labor hr", n: 1 }]);
   const rows = d.map(function (r) { const p = div(r.sales, r.fb);
-    return [hourLabel(r.hour), hasSales ? usd0(r.sales) : "–", hasSales ? n0(r.covers) : "–"].concat(live.map(function (s) { return num(r.staff[s]) ? n1(r.staff[s]) : "–"; }), [n1(r.hours), hasSales && p !== null ? usd(p) : "–"]); });
+    return [hourLabel(r.hour), hasSales ? usd0(r.sales) : NA, hasSales ? n0(r.covers) : NA].concat(live.map(function (s) { return n1(r.staff[s]); }), [n1(r.hours), !hasSales ? NA : p !== null ? usd(p) : r.sales ? NA : usd(0)]); });
   const fb = sum(d, "fb"), p = div(sum(d, "sales"), fb);
-  const foot = ["Total", hasSales ? usd0(sum(d, "sales")) : "–", hasSales ? n0(sum(d, "covers")) : "–"].concat(live.map(function (s) { return n1(d.reduce(function (a, r) { return a + num(r.staff[s]); }, 0)); }), [n1(sum(d, "hours")), hasSales && p !== null ? usd(p) : "–"]);
-  return header(sm, noteFor(S.date)).concat([h("div", { class: "grid" }, sec("Sales and labor by hour", hasSales ? "Jonas Net Sales by Hour and BambooHR punches" : "No hourly sales report received for this day; labor hours only", true,
-    d.length ? table(heads, rows, foot) : h("div", { class: "empty", text: "No hourly detail loaded for this day." })), hourSec())]);
+  const foot = ["Total", hasSales ? usd0(sum(d, "sales")) : NA, hasSales ? n0(sum(d, "covers")) : NA].concat(live.map(function (s) { return n1(d.reduce(function (a, r) { return a + num(r.staff[s]); }, 0)); }), [n1(sum(d, "hours")), !hasSales ? NA : p !== null ? usd(p) : sum(d, "sales") ? NA : usd(0)]);
+  return header(sm, noteFor(S.date)).concat([h("div", { class: "grid" }, sec("Sales and labor by hour", hasSales ? (st === "zero" ? "No F&B sales this day; BambooHR punches" : "Jonas Net Sales by Hour and BambooHR punches") : "Sales by hour " + NA + ": no hourly sales report received for this day. Labor hours from BambooHR", true,
+    d.length ? table(heads, rows, foot) : h("div", { class: "empty", text: NA + ": no hourly detail loaded for this day." })), hourSec())]);
 }
 
 // ---------- history ----------
@@ -451,15 +466,16 @@ function viewHistory() {
   const days = all("summary").filter(function (d) { return d.date.slice(0, 7) === m; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   const pick = h("div", { class: "past noprint" }, months.map(function (x) { return h("button", { class: "btn", type: "button", disabled: x === m, text: monthName(x), onclick: function () { const ds = dates().filter(function (d) { return d.slice(0, 7) === x; }); setDate(ds[ds.length - 1]); } }); }));
   const rows = days.map(function (d) { const c = div(d.fbSales, d.covers);
-    const r = [shortDate(d.date), usd0(d.fbSales), n0(d.covers), c === null ? "–" : usd(c), n1(d.laborHours), usd0(d.labor), orDash(d.fbLaborPct, pct), orDash(d.salesPerLaborHour, usd), num(d.exceptions) ? n0(d.exceptions) : "–"];
+    const r = [shortDate(d.date), orDash(d.fbSales, usd0) + (salesState(d) === "partial" ? " (partial)" : ""), orDash(d.covers, n0), c === null ? NA : usd(c), n1(d.laborHours), usd0(d.labor), orDash(d.fbLaborPct, pct), orDash(d.salesPerLaborHour, usd), n0(d.exceptions)];
     r.cls = "click" + (d.date === S.date ? " sel" : ""); r.onclick = function () { S.tab = "report"; setDate(d.date); window.scrollTo(0, 0); }; return r; });
-  const fbs = sum(days, "fbSales"), cov = sum(days, "covers"), c = div(fbs, cov), lp = div(sum(days, "fbLabor") * 100, fbs), sp = div(fbs, sum(days, "fbLaborHours"));
-  const chart = columns(days.map(function (d) { return { label: String(asDate(d.date).getDate()), title: shortDate(d.date), parts: [{ v: num(d.fbSales), c: d.date === S.date ? "var(--accent)" : "var(--mute)" }], tip: [["F&B sales", usd0(d.fbSales)], ["Covers", n0(d.covers)]], onclick: function () { setDate(d.date); } }; }),
+  const known = days.filter(function (d) { return !blank(d.fbSales); });
+  const fbs = sum(days, "fbSales"), cov = sum(days, "covers"), c = div(fbs, cov), lp = div(sum(known, "fbLabor") * 100, fbs), sp = div(fbs, sum(known, "fbLaborHours"));
+  const chart = columns(days.map(function (d) { return { label: String(asDate(d.date).getDate()), title: shortDate(d.date), parts: [{ v: num(d.fbSales), c: d.date === S.date ? "var(--accent)" : "var(--mute)" }], tip: [["F&B sales", orDash(d.fbSales, usd0) + (salesState(d) === "partial" ? " (partial)" : "")], ["Covers", orDash(d.covers, n0)]], onclick: function () { setDate(d.date); } }; }),
     { label: "Food and beverage sales by day", fmt: usd0, height: 150, left: 48 });
   return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · History" }), h("h1", { text: monthName(m) }), h("div", { class: "sub", text: "The Plantation at Ponte Vedra Beach · select a day to open its report" })), pick),
-    h("div", { class: "grid" }, sec("F&B sales by day", "", true, chart), sec("Daily results", days.length + " days loaded", true, table(
+    h("div", { class: "grid" }, sec("F&B sales by day", "", true, chart), sec("Daily results", days.length + " days loaded" + gapNote(days), true, table(
       [{ t: "Day" }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }, { t: "Avg check", n: 1, hide: 1 }, { t: "Labor hours", n: 1, hide: 1 }, { t: "Total labor", n: 1 }, { t: "F&B labor %", n: 1 }, { t: "Sales / labor hr", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }], rows,
-      ["Month", usd0(fbs), n0(cov), c === null ? "–" : usd(c), n1(sum(days, "laborHours")), usd0(sum(days, "labor")), lp === null ? "–" : pct(lp), sp === null ? "–" : usd(sp), n0(sum(days, "exceptions"))])))];
+      ["Month", usd0(fbs), n0(cov), c === null ? NA : usd(c), n1(sum(days, "laborHours")), usd0(sum(days, "labor")), lp === null ? NA : pct(lp), sp === null ? NA : usd(sp), n0(sum(days, "exceptions"))])))];
 }
 
 // ---------- manager notes ----------
