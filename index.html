@@ -168,7 +168,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-02a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-02b";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -326,7 +326,7 @@ function kpis(sm) {
   const check = div(sm.fbSales, sm.covers), hrOnly = div(fbHourly * 100, sm.fbSales);
   const k = function (label, value, sub) { return h("div", { class: "kpi" }, h("div", { class: "lab", text: label }), h("div", { class: "v", text: value }), h("div", { class: "s" }, sub || " ")); };
   return h("div", { class: "kpis" },
-    k("F&B sales", orDash(sm.fbSales, usd0), st === "missing" ? "No sales report received" : st === "partial" ? "Partial: " + partialText(sm) :
+    k("F&B sales", orDash(sm.fbSales, usd0), st === "missing" ? "No sales report received" : st === "partial" ? "Partial: " + partialText(sm) : st === "zero" ? "No F&B sales this day" :
       avg ? [delta(sm.fbSales, avg, "vs " + mon + " daily avg"), h("div", { text: usd0(avg) + " over " + prior.length + " days" })] : "First day of the month to date"),
     k("Covers", orDash(sm.covers, n0), check ? "Average check " + usd(check) : "Average check " + NA),
     k("Labor cost", usd0(sm.labor), "Hourly " + usd0(sm.hourlyLabor) + " · salaried " + usd0(sm.salaryLabor)),
