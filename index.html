@@ -168,7 +168,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-03b";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-03c";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -397,7 +397,7 @@ function revenueSec(sm) {
   });
   return sec("Revenue by outlet", pnote + (SOURCE[rows[0].source] || ""), false, table(
     [{ t: "Outlet" }, { t: "Food", n: 1, hide: !split }, { t: "Beverage", n: 1, hide: !split }, { t: "Total", n: 1 }, { t: "", b: 1 }, { t: "Share", n: 1 }, { t: "MTD", n: 1 }], body,
-    ["Total F&B", split && rows.every(function (r) { return !blank(r.food); }) ? usd0(sum(rows, "food")) : NA, split && rows.every(function (r) { return !blank(r.bev); }) ? usd0(sum(rows, "bev")) : NA, usd(tot), "", "100.0%", usd0(sum(month, "sales"))]));
+    ["Total F&B", split && rows.every(function (r) { return !blank(r.food); }) ? usd0(sum(rows, "food")) : NA, split && rows.every(function (r) { return !blank(r.bev); }) ? usd0(sum(rows, "bev")) : NA, usd(tot), "", "100.0%", usd0(sum(month, "sales"))]), voidLine());
 }
 function coversSec(sm) {
   const rows = forDate("meals"), month = mtd("meals");
@@ -443,7 +443,7 @@ function hourSec() {
   const s = sec(d[0].hasSales ? "Sales and staffing by hour" : "Staffing by hour", "Labor hours on the clock", false);
   if (d[0].hasSales) s.append(h("div", { class: "cl", text: "F&B sales" }), columns(d.map(function (r) { return { title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1), parts: [{ v: r.sales, c: "var(--ink2)" }], tip: [["F&B sales", usd0(r.sales)], ["Covers", n0(r.covers)]] }; }),
     { label: "Food and beverage sales by hour", fmt: usd0, height: 90 }), h("div", { class: "cl", text: "Labor hours" }));
-  if (!d[0].hasSales && st !== "zero") s.append(h("div", { class: "cl", text: "F&B sales by hour: " + NA + " (no hourly sales report received for this day" + (forDate("exceptions").some(isJx) ? "; shifts or chits still open in Jonas, see Open in Jonas)" : ")") }), h("div", { class: "cl", text: "Labor hours" }));
+  if (!d[0].hasSales && st !== "zero") s.append(h("div", { class: "cl", text: "F&B sales by hour: " + NA + " (no hourly sales report received for this day" + (forDate("exceptions").some(isOpen) ? "; shifts or chits still open in Jonas, see Open in Jonas)" : ")") }), h("div", { class: "cl", text: "Labor hours" }));
   s.append(staffing, legend(live, live.map(function (x) { return COLORS[SERIES.indexOf(x)]; })));
   return s;
 }
@@ -484,9 +484,14 @@ function staffSec() {
     box.append(h("div", null, h("h3", { text: d + " (" + list.length + ")" }), h("ul", null, list.map(function (r) { return h("li", null, h("span", { text: r.name }), h("span", { text: r["in"] + " – " + r.out })); })))); });
   s.append(box); return s;
 }
-function isJx(r) { return /^Jonas: /.test(r.type || ""); }     // Jonas open shifts / chits not updated (from the Open/Non-Updated Chit List)
+function isJx(r) { return /^Jonas: /.test(r.type || ""); }     // rows from Jonas reports (open chits, voids): not BambooHR punch exceptions
+function isOpen(r) { return r.type === "Jonas: shift open" || r.type === "Jonas: chits not updated"; }
+function voidLine() {
+  const v = forDate("exceptions").filter(function (r) { return r.type === "Jonas: voids"; })[0];
+  return v ? h("div", { style: "margin-top:10px;font-size:12px;color:var(--ink3)", text: "Voids and discounts in Jonas (F&B): " + v.detail }) : null;
+}
 function openSec() {
-  const rows = forDate("exceptions").filter(isJx);
+  const rows = forDate("exceptions").filter(isOpen);
   if (!rows.length) return null;
   const notUpd = rows.reduce(function (a, r) { const m = /(\d+) chits? not updated/.exec(r.detail || ""); return a + (m ? +m[1] : 0); }, 0);
   const shifts = rows.filter(function (r) { return r.type === "Jonas: shift open"; }).length;
