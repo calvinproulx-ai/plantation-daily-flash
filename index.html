@@ -168,7 +168,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-02b";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-03a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -303,6 +303,58 @@ function delta(v, base, word) {
   return h("span", null, h("span", { class: d >= 0 ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n0(Math.abs(d)) + "%" }), " " + word);
 }
 
+// ---------- weather: NOAA records near the club (zip 32095), used when the managers' recap gives none ----------
+// NCEI daily summaries (posted about 10 days behind) for St. Augustine, then Mayport; recent days come from NWS station observations.
+const WX = {}, WX_ST = [["USW00092814", "KSGJ", "St. Augustine"], ["USW00003853", "KNRB", "Mayport"]];
+function wxLine(hi, lo, rain, cond, where) {
+  const p = [];
+  if (cond) p.push(cond);
+  if (hi !== null && lo !== null) p.push(Math.round(hi) + "°/" + Math.round(lo) + "°");
+  if (rain !== null) p.push(rain >= 0.01 ? rain.toFixed(2) + " in rain" : "no rain");
+  return p.length ? p.join(", ") + " (NOAA, " + where + ")" : null;
+}
+async function wxNcei(date) {
+  const r = await fetch("https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=" + WX_ST.map(function (s) { return s[0]; }).join(",") +
+    "&startDate=" + date + "&endDate=" + date + "&dataTypes=TMAX,TMIN,PRCP,WT01,WT03&units=standard&format=json");
+  const rows = await r.json();
+  for (const s of WX_ST) {
+    const x = rows.find(function (o) { return o.STATION === s[0]; });
+    if (x && x.TMAX !== undefined && x.TMIN !== undefined) return wxLine(+x.TMAX, +x.TMIN, x.PRCP === undefined ? null : +x.PRCP, x.WT03 ? "Thunderstorms" : (x.WT01 ? "Fog" : ""), s[2]);
+  }
+  return null;
+}
+async function wxNws(date) {
+  const nx = new Date(Date.parse(date + "T12:00:00Z") + 864e5).toISOString().slice(0, 10), et = { timeZone: "America/New_York" };
+  for (const s of WX_ST) {
+    const j = await (await fetch("https://api.weather.gov/stations/" + s[1] + "/observations?start=" + date + "T00:00:00Z&end=" + nx + "T12:00:00Z")).json();
+    const obs = (j.features || []).map(function (f) { return f.properties; }).filter(function (p) { return new Date(p.timestamp).toLocaleDateString("en-CA", et) === date; });
+    const t = obs.map(function (p) { return p.temperature && p.temperature.value; }).filter(function (v) { return v !== null && v !== undefined; });
+    if (t.length < 12) continue;                                                // not a full day of readings
+    const rainBy = {}, day = [];
+    obs.forEach(function (p) {
+      const hr = new Date(p.timestamp).toLocaleString("en-US", Object.assign({ hour: "numeric", hourCycle: "h23" }, et)), v = p.precipitationLastHour && p.precipitationLastHour.value;
+      if (v !== null && v !== undefined) rainBy[hr] = Math.max(rainBy[hr] || 0, v);
+      if (+hr >= 8 && +hr <= 19 && p.textDescription) day.push(p.textDescription);
+    });
+    const has = function (w) { return day.some(function (d) { return d.indexOf(w) >= 0; }); }, cnt = {};
+    let cond = has("Thunder") ? "Thunderstorms" : (has("Rain") || has("Shower")) ? "Rain" : "";
+    if (!cond) { day.forEach(function (d) { cnt[d] = (cnt[d] || 0) + 1; }); cond = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0] || ""; }
+    const mm = Object.keys(rainBy).length ? Object.keys(rainBy).reduce(function (a, k) { return a + rainBy[k]; }, 0) : null;
+    const f = function (c) { return c * 9 / 5 + 32; };
+    return wxLine(f(Math.max.apply(null, t)), f(Math.min.apply(null, t)), mm === null ? null : mm / 25.4, cond, s[2]);
+  }
+  return null;
+}
+function weatherFor(date) {
+  if (!(date in WX)) WX[date] = wxNcei(date).catch(function () { return null; }).then(function (t) { return t || wxNws(date).catch(function () { return null; }); });
+  return WX[date];
+}
+function wxCell(date) {
+  const b = h("b", { text: "…" });
+  if (date) weatherFor(date).then(function (t) { b.textContent = t || NA; }); else b.textContent = NA;
+  return b;
+}
+
 // ---------- flash report ----------
 function header(sm, note) {
   const n = note || {}, days = mtd("summary"), open = days.filter(function (d) { return num(d.fbSales) > 0; });
@@ -310,7 +362,7 @@ function header(sm, note) {
   const head = h("div", { class: "head" },
     h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Food & beverage" }), h("h1", { text: longDate(S.date) }), h("div", { class: "sub", text: "The Plantation at Ponte Vedra Beach" })),
     h("div", { class: "meta" },
-      h("div", null, h("span", { class: "lab", text: "Weather" }), h("b", { text: n.weather || NA })),
+      h("div", null, h("span", { class: "lab", text: "Weather" }), n.weather ? h("b", { text: n.weather }) : wxCell(S.date)),
       h("div", null, h("span", { class: "lab", text: "Managers on duty" }), h("b", { text: mgr || NA })),
       h("div", null, h("span", { class: "lab", text: "Month to date" }), h("b", { text: usd0(sum(days, "fbSales")) + " · " + open.length + " day" + (open.length === 1 ? "" : "s") + gapNote(days) }))));
   const st = sm.date ? salesState(sm) : "ok";
