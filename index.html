@@ -106,7 +106,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .ib i { display: block; height: 100%; border-radius: 1px; }
 .rk { color: var(--ink3); width: 22px; }
 .rb { position: relative; overflow: visible; } .rb b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
-.t tr.tot td { font-weight: 650; } .t td .i1 { padding-left: 14px; } .t td .i2 { padding-left: 28px; color: var(--ink2); }
+.t tr.tot td { font-weight: 650; } .t .car { display: inline-block; width: 14px; color: var(--ink3); font-size: 10px; } .t td .i1 { padding-left: 14px; } .t td .i2 { padding-left: 28px; color: var(--ink2); }
 .bfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: center; padding-top: 8px; font-size: 11px; color: var(--ink3); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: baseline; }
 
@@ -173,7 +173,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-03g";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-03h";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -643,19 +643,29 @@ function budgetSec(sm) {
   const dept = function (d) { return function (k) { return k.indexOf(d + "|") === 0; }; };
   const bev = function (d) { return function (k) { return k.indexOf(d + "|") === 0 && BEV.indexOf(k.slice(d.length + 1)) >= 0; }; };
   const bevB = function (d) { return function (k) { return k === d + "|All beverage" || bev(d)(k); }; };
+  // each outlet is a group: click it for Food and Beverage, click Beverage for soft drinks, liquor, beer and wine (S.bopen keeps what is open)
+  const isOpen = function (key) { return !!(S.bopen && S.bopen[key]); };
+  const flip = function (key) { return function () { S.bopen = S.bopen || {}; S.bopen[key] = !S.bopen[key]; render(); }; };
+  const car = function (key, label, cls) { return h("span", { class: cls || null }, h("span", { class: "car", text: isOpen(key) ? "▾" : "▸" }), label); };
   const rows = [];
   BUD_DEPTS.forEach(function (d) {
-    const top = line(d, dept(d), null, "tot"); if (!top) return;
-    rows.push(top, line(h("span", { class: "i1", text: "Food" }), function (k) { return k === d + "|Food"; }), line(h("span", { class: "i1", text: "Beverage" }), bev(d), bevB(d)));
-    if (S.bevDetail) BEV.forEach(function (c) { rows.push(line(h("span", { class: "i2", text: c }), function (k) { return k === d + "|" + c; })); });
+    const top = line(car(d, d), dept(d), null, "tot click"); if (!top) return;
+    top.onclick = flip(d); rows.push(top);
+    if (!isOpen(d)) return;
+    rows.push(line(h("span", { class: "i1", text: "Food" }), function (k) { return k === d + "|Food"; }));
+    const bv = line(car(d + "|bev", "Beverage", "i1"), bev(d), bevB(d), "click");
+    if (bv) { bv.onclick = flip(d + "|bev"); rows.push(bv); }
+    if (isOpen(d + "|bev")) BEV.forEach(function (c) { rows.push(line(h("span", { class: "i2", text: c }), function (k) { return k === d + "|" + c; })); });
   });
-  BUD_SINGLE.forEach(function (x) { rows.push(line(x[1], function (k) { return x[0].slice(-1) === "|" ? k.indexOf(x[0]) === 0 : k === x[0]; }, null, "tot")); });
+  BUD_SINGLE.forEach(function (x) { rows.push(line(h("span", null, h("span", { class: "car" }), x[1]), function (k) { return x[0].slice(-1) === "|" ? k.indexOf(x[0]) === 0 : k === x[0]; }, null, "tot")); });
   const all_ = function () { return true; }, tot = line("Total F&B", all_, function (k) { return true; });
   const yr = m.slice(0, 4) === "2026" ? "Budget: 2026 trial balance budget, which carries beverage as one line." : "Budget: " + m.slice(0, 4) + " budget by GL category.";
-  const toggle = h("button", { class: "btn noprint", type: "button", text: S.bevDetail ? "Hide liquor, beer, wine" : "Show liquor, beer, wine", onclick: function () { S.bevDetail = !S.bevDetail; render(); } });
+  const keys = []; BUD_DEPTS.forEach(function (d) { keys.push(d, d + "|bev"); });
+  const anyOpen = keys.some(isOpen);
+  const toggle = h("button", { class: "btn noprint", type: "button", text: anyOpen ? "Collapse all" : "Expand all", onclick: function () { S.bopen = {}; if (!anyOpen) keys.forEach(function (key) { S.bopen[key] = true; }); render(); } });
   const s = sec("F&B sales vs budget", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
     table([{ t: monthName(m) }, { t: "Today", n: 1 }, { t: "MTD", n: 1 }, { t: "Month budget", n: 1 }, { t: "Over (under)", n: 1 }, { t: "% reached", n: 1 }, { t: "", b: 1, hide: 1 }], rows.filter(Boolean), tot),
-    h("div", { class: "bfoot" }, h("span", { text: "Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Month budget is the full month; the mark on each bar is the share of the month elapsed." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
+    h("div", { class: "bfoot" }, h("span", { text: "Click an outlet for food and beverage, and Beverage for liquor, beer and wine. Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Month budget is the full month; the mark on each bar is the share of the month elapsed." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
   return [s, coversBudgetSec(D)];
 }
 function coversBudgetSec(D) {
