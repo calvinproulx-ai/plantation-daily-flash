@@ -173,7 +173,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-03f";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-03g";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -457,8 +457,9 @@ function kpis(sm) {
   const salesSub = day && st === "missing" ? "No sales report received" : day && st === "partial" ? "Partial: " + partialText(sm) : day && st === "zero" ? [h("div", { text: "No F&B sales this day" }), S_.np && S_.ly ? h("div", { text: lyWhen + ": " + usd0(S_.ly) }) : null] :
     S_.np && S_.ly <= 0 ? h("div", { text: lyWhen + ": closed ($0)" }) : sumSub(S_, usd0);
   // covers are compared on Jonas POS counts in both years (last year has no manager counts); the tile itself shows the dashboard's covers
-  const covSub = P_.np && P_.ly ? [deltaInv(P_.pc, P_.ly, "vs last year") || h("span", { text: "In line with last year" }), h("div", { text: "POS avg check " + (pchk.pc === null ? NA : usd(pchk.pc)) + " · last year " + (pchk.ly === null ? NA : usd(pchk.ly)) + part(P_) })] :
-    [P_.np ? h("div", { text: lyWhen + ": no covers (closed)" }) : none(), h("div", { text: "Average check " + (chk.cur === null ? NA : usd(chk.cur)) })];
+  const pend = C_.n > P_.np ? " (" + P_.np + " of " + C_.n + " days; Jonas hourly covers not posted for the rest)" : "";   // open shifts hold back Jonas hourly covers
+  const covSub = P_.np && P_.ly ? [deltaInv(P_.pc, P_.ly, "vs last year") || h("span", { text: "In line with last year" }), h("div", { text: "POS avg check " + (pchk.pc === null ? NA : usd(pchk.pc)) + " · last year " + (pchk.ly === null ? NA : usd(pchk.ly)) + pend })] :
+    [h("div", { text: C_.n > P_.np ? "Compared once Jonas posts this " + (day ? "day's" : "period's") + " hourly covers" : P_.np ? lyWhen + ": closed" : "Last year: not on record" }), h("div", { text: "Average check " + (chk.cur === null ? NA : usd(chk.cur)) })];
   const lpSub = lp.ly !== null && lp.pc !== null ? [deltaPts(lp.pc, lp.ly, true), h("div", { text: lyWhen + ": " + pct(lp.ly) })] : none();
   const spSub = sp.ly !== null && sp.pc !== null ? [deltaInv(sp.pc, sp.ly, "vs last year") || h("span", { text: "In line with last year" }), h("div", { text: lyWhen + ": " + usd(sp.ly) })] : none();
   const strip = h("div", { class: "kpis" },
