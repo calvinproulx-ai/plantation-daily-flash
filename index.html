@@ -103,6 +103,9 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .ib { display: block; height: 7px; background: var(--track); border-radius: 1px; overflow: hidden; }
 .ib i { display: block; height: 100%; border-radius: 1px; }
 .rk { color: var(--ink3); width: 22px; }
+.rb { position: relative; overflow: visible; } .rb b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+.t tr.tot td { font-weight: 650; } .t td .i1 { padding-left: 14px; } .t td .i2 { padding-left: 28px; color: var(--ink2); }
+.bfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: center; padding-top: 8px; font-size: 11px; color: var(--ink3); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: baseline; }
 
 /* charts */
@@ -168,7 +171,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-03c";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-03d";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -511,9 +514,85 @@ function exceptionsSec() {
 function tomorrowSec(note) {
   return sec("Tomorrow: reservations and events", "", true, note && note.tomorrow ? h("div", { class: "recap", style: "columns:1" }, h("div", null, h("p", { text: note.tomorrow }))) : h("div", { class: "empty", text: "Nothing entered yet. Managers can add tomorrow's reservations and events under Manager notes." }));
 }
+// ---------- F&B sales vs budget ----------
+// Sales by Area tab: Jonas POS net sales per day by GL department and category ("Dining Room|Food"), plus the month's budget on the 1st
+// ("Budget|Dining Room|Food"; 2026 carries beverage as "All beverage") and, from 2027, budget covers ("Budget covers|Club House").
+const BUD_DEPTS = ["Dining Room", "Banquets & Events", "Beach Club", "Tern (19th Hole)", "Window & Bev Cart"];
+const BUD_SINGLE = [["Wine by the Case|", "Wine by the Case"], ["Butcher to Go|", "Butcher to Go"], ["Kids Camp|", "Kids Camp"], ["Misc revenue|Banquet fees", "Banquet fees (misc. revenue)"], ["Misc revenue|Other", "Other items rung in F&B"]];
+const BEV = ["Soft beverages", "Liquor", "Beer", "Wine"];
+const COVER_GROUPS = [["Club House", ["Clubhouse"], ["Dining Room"]], ["Ocean Club", ["Beach Club"], ["Beach Club"]], ["Banquets & Events", ["Events and banquets"], ["Banquets & Events"]],
+  ["Grab & Go / Other", null, ["Tern (19th Hole)", "Window & Bev Cart", "Butcher to Go", "Kids Camp"]]];
+function agg(o, f) { let s = 0, n = 0; Object.keys(o).forEach(function (k) { if (f(k)) { s += o[k]; n++; } }); return n ? s : null; }
+const acct = function (v) { return num(v) < -0.5 ? "(" + usd0(-num(v)) + ")" : usd0(v); };
+function budgetData() {
+  const m = S.date.slice(0, 7), D = { bud: {}, cov: {}, mtd: {}, today: {} };
+  all("areas").forEach(function (r) {
+    const d = String(r.date || ""), a = String(r.area || ""), v = num(r.sales);
+    if (d.slice(0, 7) !== m || d > S.date) return;
+    if (a.indexOf("Budget covers|") === 0) D.cov[a.slice(14)] = (D.cov[a.slice(14)] || 0) + v;
+    else if (a.indexOf("Budget|") === 0) D.bud[a.slice(7)] = (D.bud[a.slice(7)] || 0) + v;
+    else { D.mtd[a] = (D.mtd[a] || 0) + v; if (d === S.date) D.today[a] = (D.today[a] || 0) + v; }
+  });
+  const dt = asDate(S.date); D.dim = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); D.day = dt.getDate(); D.el = D.day / D.dim;
+  return D;
+}
+function reachBar(r, e) {
+  const w = function (x) { return Math.max(0, Math.min(100, x * 100)).toFixed(1) + "%"; };
+  return h("span", { class: "ib rb" }, h("i", { style: "width:" + w(r) + ";background:" + (r >= e ? "var(--good)" : "var(--s1)") }), h("b", { style: "left:" + w(e) }));
+}
+function budgetSec(sm) {
+  const D = budgetData(), m = S.date.slice(0, 7), noSales = salesState(sm) === "missing";
+  if (!Object.keys(D.bud).length) return sec("F&B sales vs budget", monthName(m), true, h("div", { class: "empty", text: "No budget is loaded for " + monthName(m) + ". The budget comparison starts with September 2026." }));
+  const line = function (label, f, fb, cls) {
+    const t = agg(D.today, f), mt = agg(D.mtd, f), b = agg(D.bud, fb || f);
+    if (mt === null && b === null) return null;
+    const r = [label, noSales ? NA : usd0(t || 0), usd0(mt || 0), b === null ? "–" : usd0(b), b === null ? "–" : acct((mt || 0) - b), b ? pct((mt || 0) / b * 100) : "–", b ? reachBar((mt || 0) / b, D.el) : ""];
+    r.cls = cls || null; return r;
+  };
+  const dept = function (d) { return function (k) { return k.indexOf(d + "|") === 0; }; };
+  const bev = function (d) { return function (k) { return k.indexOf(d + "|") === 0 && BEV.indexOf(k.slice(d.length + 1)) >= 0; }; };
+  const bevB = function (d) { return function (k) { return k === d + "|All beverage" || bev(d)(k); }; };
+  const rows = [];
+  BUD_DEPTS.forEach(function (d) {
+    const top = line(d, dept(d), null, "tot"); if (!top) return;
+    rows.push(top, line(h("span", { class: "i1", text: "Food" }), function (k) { return k === d + "|Food"; }), line(h("span", { class: "i1", text: "Beverage" }), bev(d), bevB(d)));
+    if (S.bevDetail) BEV.forEach(function (c) { rows.push(line(h("span", { class: "i2", text: c }), function (k) { return k === d + "|" + c; })); });
+  });
+  BUD_SINGLE.forEach(function (x) { rows.push(line(x[1], function (k) { return x[0].slice(-1) === "|" ? k.indexOf(x[0]) === 0 : k === x[0]; }, null, "tot")); });
+  const all_ = function () { return true; }, tot = line("Total F&B", all_, function (k) { return true; });
+  const yr = m.slice(0, 4) === "2026" ? "Budget: 2026 trial balance budget, which carries beverage as one line." : "Budget: " + m.slice(0, 4) + " budget by GL category.";
+  const toggle = h("button", { class: "btn noprint", type: "button", text: S.bevDetail ? "Hide liquor, beer, wine" : "Show liquor, beer, wine", onclick: function () { S.bevDetail = !S.bevDetail; render(); } });
+  const s = sec("F&B sales vs budget", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
+    table([{ t: monthName(m) }, { t: "Today", n: 1 }, { t: "MTD", n: 1 }, { t: "Month budget", n: 1 }, { t: "Over (under)", n: 1 }, { t: "% reached", n: 1 }, { t: "", b: 1, hide: 1 }], rows.filter(Boolean), tot),
+    h("div", { class: "bfoot" }, h("span", { text: "Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Month budget is the full month; the mark on each bar is the share of the month elapsed." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
+  return [s, coversBudgetSec(D)];
+}
+function coversBudgetSec(D) {
+  const m = S.date.slice(0, 7), named = []; COVER_GROUPS.forEach(function (g) { if (g[1]) named.push.apply(named, g[1]); });
+  const inG = function (g) { return function (r) { return g[1] ? g[1].indexOf(r.outlet) >= 0 : named.indexOf(r.outlet) < 0; }; };
+  const has = Object.keys(D.cov).length > 0, day = forDate("meals"), month = mtd("meals");
+  const salesOf = function (o, ds) { return agg(o, function (k) { return ds.some(function (d) { return k.indexOf(d + "|") === 0; }); }); };
+  const row = function (label, ct, cm, cb, sm, sb, cls) {
+    const ac = cm ? (sm || 0) / cm : null, bc = cb ? (sb || 0) / cb : null;
+    const r = [label, n0(ct), n0(cm), cb === null ? "–" : n0(cb), cb === null ? "–" : (cm - cb < -0.5 ? "(" + n0(cb - cm) + ")" : n0(cm - cb)), cb ? pct(cm / cb * 100) : "–", ac === null ? NA : usd(ac), bc === null ? "–" : usd(bc)];
+    r.cls = cls || null; return r;
+  };
+  let T = [0, 0, 0, 0, 0];
+  const rows = COVER_GROUPS.map(function (g) {
+    const ct = sum(day.filter(inG(g)), "covers"), cm = sum(month.filter(inG(g)), "covers"), cb = has ? (D.cov[g[0]] || 0) : null, sm = salesOf(D.mtd, g[2]) || 0, sb = has ? salesOf(D.bud, g[2]) : null;
+    T = [T[0] + ct, T[1] + cm, T[2] + (cb || 0), T[3] + sm, T[4] + (sb || 0)];
+    return row(g[0], ct, cm, cb, sm, sb);
+  });
+  return sec("Covers and average check vs budget", has ? "Average check = MTD sales of the outlet's budget lines ÷ MTD covers" : "No covers budget before 2027", true,
+    table([{ t: "Outlet group" }, { t: "Covers today", n: 1 }, { t: "MTD covers", n: 1 }, { t: "Month budget", n: 1 }, { t: "Over (under)", n: 1 }, { t: "% reached", n: 1 }, { t: "MTD avg check", n: 1 }, { t: "Budget avg check", n: 1 }],
+      rows, row("Total", T[0], T[1], has ? T[2] : null, T[3], has ? T[4] : null)),
+    h("div", { class: "bfoot" }, h("span", { text: (has ? "Budget covers are the 2027 budget's Jonas covers (FB Covers & Hours); the dashboard uses the managers' counts where they were keyed. " : "Covers and average-check budgets start with the 2027 budget. ") +
+      "Club House = Clubhouse, Ocean Club = Beach Club, Banquets & Events = events and banquets, Grab & Go / Other = Tern, Bev Cart, Butcher to Go and Kids Camp. Wine by the Case and banquet fees are left out of average check." })));
+}
+
 function viewReport() {
   const sm = forDate("summary")[0] || {}, note = noteFor(S.date);
-  return header(sm, note).concat([kpis(sm), h("div", { class: "grid" }, revenueSec(sm), coversSec(sm), laborSec(), hourSec(), openSec(), monthSec(), itemsSec(sm), recapSec(note), tomorrowSec(note), staffSec(), exceptionsSec())]);
+  return header(sm, note).concat([kpis(sm), h("div", { class: "grid" }, [revenueSec(sm), coversSec(sm)].concat(budgetSec(sm), [laborSec(), hourSec(), openSec(), monthSec(), itemsSec(sm), recapSec(note), tomorrowSec(note), staffSec(), exceptionsSec()]))]);
 }
 
 // ---------- by hour ----------
