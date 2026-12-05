@@ -78,7 +78,7 @@ h1 { font-size: 27px; line-height: 1.15; margin: 3px 0 4px; letter-spacing: -.01
 .kpi:last-child { border-right: 0; margin-right: 0; }
 .kpi .v { font-size: 25px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; margin-top: 3px; white-space: nowrap; }
 .kpi .s { font-size: 11.5px; color: var(--ink2); line-height: 1.35; margin-top: 2px; }
-.up { color: var(--good); } .down { color: var(--bad); }
+.up { color: var(--good); } .down { color: var(--bad); } .vt { white-space: nowrap; font-weight: 600; }
 
 /* sections */
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; }
@@ -173,7 +173,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-03h";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-05a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -410,6 +410,15 @@ function periodDays(p) {  // the selected period's days, oldest first; the week 
   const out = []; for (; d <= end; d.setDate(d.getDate() + 1)) out.push(isoOf(d));
   return out;
 }
+// the measurement period chosen in the top bar, limited to days on the dashboard (sections other than the KPIs need dashboard detail)
+function pInfo() {
+  const p = S.period || "day", all_ = periodDays(p), first = dates()[0] || S.date, on = all_.filter(function (d) { return d >= first; });
+  const label = { day: "", week: "Week to date", mtd: "Month to date", ytd: "Year to date" }[p];
+  const span = function (a, b) { return a === b ? shortDate(a) : shortDate(a) + " – " + shortDate(b); };
+  const note = p === "day" ? "" : label + " · " + (on.length ? span(on[0], S.date) : shortDate(S.date)) + " · " + on.length + " day" + (on.length === 1 ? "" : "s") + (on.length < all_.length ? " (dashboard detail starts " + shortDate(first) + ")" : "");
+  return { p: p, day: p === "day", days: on, set: new Set(on), label: label, note: note };
+}
+function inP(key) { const P = pInfo(); return all(key).filter(function (r) { return P.set.has(r.date); }); }
 function periodKpis(p) {  // totals for the period and for the same days last year (364 days back); a measure is compared only over days on record in both years
   const days = periodDays(p), K = {};
   const add = function (k, a, b) { const x = K[k] || (K[k] = { cur: 0, n: 0, pc: 0, ly: 0, np: 0 }); if (a === null) return; x.cur += a; x.n++; if (b !== null) { x.pc += a; x.ly += b; x.np++; } };
@@ -470,11 +479,20 @@ function kpis(sm) {
     k("Sales per labor hour", sp.cur === null ? NA : usd(sp.cur), spSub),
     k("Exceptions", n0(K.exc.cur), K.flagged.cur ? n1(K.flagged.cur) + " punch hours left out" : "Time punches to review"));
   const span = function (a, b) { return a === b ? yearDate(a) : yearDate(a).replace(/, \d{4}$/, "") + " – " + yearDate(b); };
-  const bar = h("div", { class: "kbar" }, h("div", { class: "seg noprint" }, PERIODS.map(function (x) { return h("button", { type: "button", "aria-pressed": String(p === x[0]), text: x[1], onclick: function () { S.period = x[0]; render(); } }); })),
-    h("span", { text: (day ? "" : span(K.from, S.date) + " · ") + "compared with the same " + (day ? "day" : "days") + " last year (" + span(K.lyFrom, K.lyTo) + ", weekday to weekday). Covers are compared on Jonas POS counts." }));
+  const bar = h("div", { class: "kbar" }, h("span", { text: (day ? "Day" : PERIODS.filter(function (x) { return x[0] === p; })[0][1] + ", " + span(K.from, S.date)) + ", compared with the same " + (day ? "day" : "days") + " last year (" + span(K.lyFrom, K.lyTo) + ", weekday to weekday). Covers are compared on Jonas POS counts." +
+    (day ? "" : " Revenue, covers, labor and top items below follow the period; the budget tables are month to date; hourly, Open in Jonas, notes, staff and exceptions show the selected day.") }));
   return [bar, strip];
 }
 function revenueSec(sm) {
+  const P = pInfo();
+  if (!P.day) {
+    const g = {}; inP("outlets").forEach(function (r) { const a = g[r.outlet] || (g[r.outlet] = { outlet: r.outlet, food: 0, bev: 0, sales: 0, nf: 0 }); a.sales += num(r.sales); if (blank(r.food)) a.nf++; else { a.food += num(r.food); a.bev += num(r.bev); } });
+    const rows = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.sales - a.sales; }), tot = sum(rows, "sales"), split = rows.every(function (r) { return !r.nf; });
+    if (!rows.length) return sec("Revenue by outlet", P.note, false, h("div", { class: "empty", text: "No outlet sales on the dashboard for this period." }));
+    return sec("Revenue by outlet", P.note, false, table([{ t: "Outlet" }, { t: "Food", n: 1 }, { t: "Beverage", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }, { t: "Share", n: 1 }],
+      rows.map(function (r) { return [r.outlet, r.nf ? NA : usd0(r.food), r.nf ? NA : usd0(r.bev), usd0(r.sales), bar(div(r.sales, tot), "var(--s1)"), pct(num(div(r.sales, tot)) * 100)]; }),
+      ["Total F&B", split ? usd0(sum(rows, "food")) : NA, split ? usd0(sum(rows, "bev")) : NA, usd0(tot), "", "100.0%"]));
+  }
   const rows = forDate("outlets"), month = mtd("outlets"), tot = sum(rows, "sales");
   const st = salesState(sm), pnote = st === "partial" ? "Partial: " + partialText(sm) + " · " : "";
   if (!rows.length) return sec("Revenue by outlet", "", false, h("div", { class: "empty", text: st === "missing" ? NA + ": no sales report has been received for this day." : "No F&B sales for this day ($0)." }));
@@ -488,6 +506,17 @@ function revenueSec(sm) {
     ["Total F&B", split && rows.every(function (r) { return !blank(r.food); }) ? usd0(sum(rows, "food")) : NA, split && rows.every(function (r) { return !blank(r.bev); }) ? usd0(sum(rows, "bev")) : NA, usd(tot), "", "100.0%", usd0(sum(month, "sales"))]), voidLine());
 }
 function coversSec(sm) {
+  const P = pInfo();
+  if (!P.day) {
+    const g = {}, order = []; inP("meals").forEach(function (r) { const k = r.outlet + "|" + r.period; if (!g[k]) { g[k] = { outlet: r.outlet, period: r.period, covers: 0, sales: 0 }; order.push(k); } g[k].covers += num(r.covers); g[k].sales += num(r.sales); });
+    const rows = order.map(function (k) { return g[k]; }).sort(function (a, b) { return b.covers - a.covers; });
+    if (!rows.length) return sec("Covers by meal period", P.note, false, h("div", { class: "empty", text: "No covers on the dashboard for this period." }));
+    const top = Math.max.apply(null, rows.map(function (r) { return r.covers; }).concat([1])), tc = sum(rows, "covers"), ts = sum(rows, "sales"), c = div(ts, tc);
+    return sec("Covers by meal period", P.note + " · manager count where keyed, else Jonas", false, table(
+      [{ t: "Outlet" }, { t: "Period" }, { t: "Covers", n: 1 }, { t: "", b: 1 }, { t: "Sales", n: 1, hide: 1 }, { t: "Avg check", n: 1 }],
+      rows.map(function (r) { const a = div(r.sales, r.covers); return [r.outlet, r.period, n0(r.covers), bar(r.covers / top, "var(--s3)"), usd0(r.sales), a === null ? NA : usd(a)]; }),
+      ["Total", "", n0(tc), "", usd0(ts), c === null ? NA : usd(c)]));
+  }
   const rows = forDate("meals"), month = mtd("meals");
   const st = salesState(sm), pnote = st === "partial" ? "Partial: " + partialText(sm) + " · " : "";
   if (!rows.length) return sec("Covers by meal period", "", false, h("div", { class: "empty", text: blank(sm.covers) ? NA + ": no covers have been reported for this day." : "No covers for this day (0)." }));
@@ -500,6 +529,17 @@ function coversSec(sm) {
     ["Total", "", n0(tc), "", usd0(ts), c === null ? NA : usd(c), n0(sum(month, "covers"))]));
 }
 function laborSec() {
+  const P = pInfo();
+  if (!P.day) {
+    const g = {}, order = [], seen = {}; inP("labor").forEach(function (r) { if (!g[r.dept]) { g[r.dept] = { dept: r.dept, on: 0, hours: 0, hourly: 0, salary: 0, labor: 0 }; order.push(r.dept); } const a = g[r.dept]; a.on += num(r.onClock); a.hours += num(r.hours); a.hourly += num(r.hourly); a.salary += num(r.salary); a.labor += num(r.labor); seen[r.date] = 1; });
+    const rows = order.map(function (k) { return g[k]; }), tot = sum(rows, "labor"), nd = Object.keys(seen).length || 1;
+    if (!rows.length) return sec("Labor by department", P.note, false, h("div", { class: "empty", text: "No labor on the dashboard for this period." }));
+    const colp = function (d) { const i = SERIES.indexOf(d.split(" and ")[0]); return COLORS[i < 0 ? 5 : i]; };
+    return sec("Labor by department", P.note, false, table(
+      [{ t: "Department" }, { t: "On clock / day", n: 1, hide: 1 }, { t: "Hours", n: 1 }, { t: "Hourly", n: 1 }, { t: "Salaried", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }],
+      rows.map(function (r) { return [h("span", null, h("span", { class: "dot", style: "background:" + colp(r.dept) }), r.dept), n1(r.on / nd), n0(r.hours), usd0(r.hourly), usd0(r.salary), usd0(r.labor), bar(div(r.labor, tot), colp(r.dept))]; }),
+      ["Total", n1(sum(rows, "on") / nd), n0(sum(rows, "hours")), usd0(sum(rows, "hourly")), usd0(sum(rows, "salary")), usd0(tot), ""]));
+  }
   const rows = forDate("labor"), tot = sum(rows, "labor");
   if (!rows.length) return sec("Labor by department", "", false, h("div", { class: "empty", text: NA + ": no labor loaded for this day." }));
   const col = function (d) { const i = SERIES.indexOf(d.split(" and ")[0]); return COLORS[i < 0 ? 5 : i]; };
@@ -554,6 +594,17 @@ function lyMtdLine() {
   return h("div", { class: "bfoot" }, h("span", null, "Same days last year (" + span + "): " + usd0(L.ly) + (L.skip ? " over " + L.n + " day" + (L.n === 1 ? "" : "s") + " (" + L.skip + " day" + (L.skip === 1 ? "" : "s") + " without sales on record in one of the years left out)" : "") + " · ", d || "no prior-year sales to compare"));
 }
 function itemsSec(sm) {
+  const P = pInfo();
+  if (!P.day) {
+    const g = {}; inP("items").forEach(function (r) { if (NON_FB.indexOf(r.area) >= 0) return; const k = r.code + "|" + r.area; const a = g[k] || (g[k] = { item: r.item, area: r.area, qty: 0, sales: 0 }); a.qty += num(r.qty); a.sales += num(r.sales); });
+    const rows = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.sales - a.sales; }).slice(0, 15);
+    if (!rows.length) return sec("Top 15 items sold", P.note, false, h("div", { class: "empty", text: "No item detail on the dashboard for this period." }));
+    const top = rows[0].sales || 1, early = P.days.some(function (d) { return d <= "2026-11-26" && d !== "2026-11-20"; });
+    return sec("Top 15 items sold", P.note, false, table(
+      [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Outlet", hide: 1 }, { t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "", b: 1 }],
+      rows.map(function (r, i) { return [h("span", { class: "rk", text: String(i + 1) }), r.item, AREA_LABEL[r.area] || r.area, n0(r.qty), usd0(r.sales), bar(r.sales / top, "var(--s2)")]; })),
+      early ? h("div", { class: "bfoot" }, h("span", { text: "Days before Nov 27, 2026 come from the Jonas export, which kept only each day's top 15 items, so smaller items are understated." })) : null);
+  }
   const rows = forDate("items").filter(function (r) { return NON_FB.indexOf(r.area) < 0; }).sort(function (a, b) { return num(b.sales) - num(a.sales); }).slice(0, 15);
   if (!rows.length) return sec("Top 15 items sold", "", false, h("div", { class: "empty", text: salesState(sm) === "zero" ? "No F&B items sold this day." : NA + ": item detail comes from the Jonas Sales by Category report, which was not received for this day." }));
   const top = num(rows[0].sales) || 1;
@@ -615,29 +666,40 @@ const COVER_GROUPS = [["Club House", ["Clubhouse"], ["Dining Room"]], ["Ocean Cl
   ["Grab & Go / Other", null, ["Tern (19th Hole)", "Window & Bev Cart", "Butcher to Go", "Kids Camp"]]];
 function agg(o, f) { let s = 0, n = 0; Object.keys(o).forEach(function (k) { if (f(k)) { s += o[k]; n++; } }); return n ? s : null; }
 const acct = function (v) { return num(v) < -0.5 ? "(" + usd0(-num(v)) + ")" : usd0(v); };
+// actual minus budget with a triangle: green when ahead of budget, red when behind; cost lines (labor) reverse the colours
+function vcell(d, cost, fmt) {
+  fmt = fmt || usd0; d = num(d);
+  if (Math.abs(d) < 0.5) return h("span", { class: "vt", text: "On budget" });
+  const up = d > 0, good = cost ? !up : up;
+  return h("span", { class: "vt " + (good ? "up" : "down"), title: (up ? "Above" : "Below") + " budget", text: (up ? "▲ " : "▼ ") + fmt(Math.abs(d)) });
+}
 function budgetData() {
-  const m = S.date.slice(0, 7), D = { bud: {}, cov: {}, mtd: {}, today: {} };
+  const m = S.date.slice(0, 7), D = { bud: {}, cov: {}, lab: {}, mtd: {}, today: {} };
   all("areas").forEach(function (r) {
     const d = String(r.date || ""), a = String(r.area || ""), v = num(r.sales);
     if (d.slice(0, 7) !== m || d > S.date) return;
     if (a.indexOf("Budget covers|") === 0) D.cov[a.slice(14)] = (D.cov[a.slice(14)] || 0) + v;
+    else if (a.indexOf("Budget labor|") === 0) D.lab[a.slice(13)] = (D.lab[a.slice(13)] || 0) + v;
     else if (a.indexOf("Budget|") === 0) D.bud[a.slice(7)] = (D.bud[a.slice(7)] || 0) + v;
-    else { D.mtd[a] = (D.mtd[a] || 0) + v; if (d === S.date) D.today[a] = (D.today[a] || 0) + v; }
+    else if (a.indexOf("|") > 0) { D.mtd[a] = (D.mtd[a] || 0) + v; if (d === S.date) D.today[a] = (D.today[a] || 0) + v; }
   });
   const dt = asDate(S.date); D.dim = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); D.day = dt.getDate(); D.el = D.day / D.dim;
   return D;
 }
-function reachBar(r, e) {
-  const w = function (x) { return Math.max(0, Math.min(100, x * 100)).toFixed(1) + "%"; };
-  return h("span", { class: "ib rb" }, h("i", { style: "width:" + w(r) + ";background:" + (r >= e ? "var(--good)" : "var(--s1)") }), h("b", { style: "left:" + w(e) }));
+function reachBar(r, e, cost) {
+  const w = function (x) { return Math.max(0, Math.min(100, x * 100)).toFixed(1) + "%"; }, good = cost ? r <= e : r >= e;
+  return h("span", { class: "ib rb" }, h("i", { style: "width:" + w(r) + ";background:" + (good ? "var(--good)" : "var(--bad)") }), h("b", { style: "left:" + w(e) }));
 }
 function budgetSec(sm) {
-  const D = budgetData(), m = S.date.slice(0, 7), noSales = salesState(sm) === "missing";
+  const D = budgetData(), m = S.date.slice(0, 7), noSales = salesState(sm) === "missing", P = pInfo(), wk = P.p === "week";
+  if (wk) { D.per = {}; inP("areas").forEach(function (r) { const a = String(r.area || ""); if (a.indexOf("|") > 0 && a.indexOf("Budget") !== 0) D.per[a] = (D.per[a] || 0) + num(r.sales); }); }
+  const firstCol = P.day ? "Today" : wk ? "Week to date" : null;
   if (!Object.keys(D.bud).length) return sec("F&B sales vs budget", monthName(m), true, h("div", { class: "empty", text: "No budget is loaded for " + monthName(m) + ". The budget comparison starts with September 2026." }));
   const line = function (label, f, fb, cls) {
     const t = agg(D.today, f), mt = agg(D.mtd, f), b = agg(D.bud, fb || f);
     if (mt === null && b === null) return null;
-    const r = [label, noSales ? NA : usd0(t || 0), usd0(mt || 0), b === null ? "–" : usd0(b), b === null ? "–" : acct((mt || 0) - b), b ? pct((mt || 0) / b * 100) : "–", b ? reachBar((mt || 0) / b, D.el) : ""];
+    const btd = b === null ? null : b * D.el;
+    const r = [label].concat(P.day ? [noSales ? NA : usd0(t || 0)] : wk ? [usd0(agg(D.per, f) || 0)] : [], [usd0(mt || 0), btd === null ? "–" : usd0(btd), btd === null ? "–" : vcell((mt || 0) - btd), b === null ? "–" : usd0(b), b === null ? "–" : vcell((mt || 0) - b), b ? pct((mt || 0) / b * 100) : "–", b ? reachBar((mt || 0) / b, D.el) : ""]);
     r.cls = cls || null; return r;
   };
   const dept = function (d) { return function (k) { return k.indexOf(d + "|") === 0; }; };
@@ -664,18 +726,41 @@ function budgetSec(sm) {
   const anyOpen = keys.some(isOpen);
   const toggle = h("button", { class: "btn noprint", type: "button", text: anyOpen ? "Collapse all" : "Expand all", onclick: function () { S.bopen = {}; if (!anyOpen) keys.forEach(function (key) { S.bopen[key] = true; }); render(); } });
   const s = sec("F&B sales vs budget", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
-    table([{ t: monthName(m) }, { t: "Today", n: 1 }, { t: "MTD", n: 1 }, { t: "Month budget", n: 1 }, { t: "Over (under)", n: 1 }, { t: "% reached", n: 1 }, { t: "", b: 1, hide: 1 }], rows.filter(Boolean), tot),
-    h("div", { class: "bfoot" }, h("span", { text: "Click an outlet for food and beverage, and Beverage for liquor, beer and wine. Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Month budget is the full month; the mark on each bar is the share of the month elapsed." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
+    table([{ t: monthName(m) }].concat(firstCol ? [{ t: firstCol, n: 1, hide: 1 }] : [], [{ t: "MTD", n: 1 }]).concat([{ t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "vs month budget", n: 1, hide: 1 }, { t: "% reached", n: 1 }, { t: "", b: 1, hide: 1 }]), rows.filter(Boolean), tot),
+    h("div", { class: "bfoot" }, h("span", { text: "Click an outlet for food and beverage, and Beverage for liquor, beer and wine. Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Budget to date = month budget × share of the month elapsed (day " + D.day + " of " + D.dim + "). ▲ green = above budget, ▼ red = below. Month budget is the full month; the mark on each bar is the share of the month elapsed, and the bar turns red when sales are behind it." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
   return [s, coversBudgetSec(D)];
+}
+// Labor pace: month-to-date labor by time-clock department against the month's labor budget ("Budget labor|Kitchen" rows on the 1st of the month)
+const LAB_BUD = [["Kitchen", "Kitchen", "045101"], ["Servers", "Servers", "045102"], ["Clubhouse", "Clubhouse", "105101"]];
+function laborBudgetSec() {
+  const D = budgetData(), m = S.date.slice(0, 7);
+  if (!Object.keys(D.lab).length) return sec("Labor vs budget (pace)", monthName(m), true, h("div", { class: "empty", text: "No labor budget is loaded for " + monthName(m) + "." }));
+  const act = {}, days = {};
+  mtd("labor").forEach(function (r) { act[r.dept] = (act[r.dept] || 0) + num(r.labor); days[r.date] = 1; });
+  const nd = Object.keys(days).length;    // days with labor on the dashboard this month (normally day 1 to the selected day)
+  const row = function (label, a, b, cls) {
+    const btd = b * D.el, proj = nd ? a / nd * D.dim : null;
+    const r = [label, usd0(a), usd0(btd), vcell(a - btd, true), usd0(b), proj === null ? NA : usd0(proj), proj === null ? "–" : vcell(proj - b, true), b ? pct(a / b * 100) : "–", b ? reachBar(a / b, D.el, true) : ""];
+    r.cls = cls || null; return r;
+  };
+  let A = 0, B = 0;
+  const rows = LAB_BUD.map(function (x) { const a = act[x[1]] || 0, b = D.lab[x[0]] || 0; A += a; B += b; return row(x[0], a, b); });
+  const left = Object.keys(act).filter(function (k) { return !LAB_BUD.some(function (x) { return x[1] === k; }); });
+  return sec("Labor vs budget (pace)", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
+    table([{ t: monthName(m) }, { t: "MTD labor", n: 1 }, { t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "Projected month", n: 1 }, { t: "Projected vs budget", n: 1 }, { t: "% used", n: 1, hide: 1 }, { t: "", b: 1, hide: 1 }], rows, row("Total", A, B)),
+    h("div", { class: "bfoot" }, h("span", { text: "Labor is the dashboard's: punch hours at each person's rate plus salaried staff at annual salary ÷ 365 (no overtime premium, payroll taxes or benefits), month to date through " + shortDate(S.date) + ". " +
+      "Budget: Kitchen = GL 045101, Servers = 045102, Clubhouse = 105101 (" + (m.slice(0, 4) === "2026" ? "2026 trial balance budget" : m.slice(0, 4) + " budget") + "); overtime and payroll-tax lines are left out to match. Budget to date = month budget × share of the month elapsed. " +
+      "Projected month = MTD labor ÷ " + nd + " day" + (nd === 1 ? "" : "s") + " × " + D.dim + ". ▲ red = over budget, ▼ green = under." + (left.length ? " Not compared (no single matching budget line): " + left.join(", ") + "." : "") })));
 }
 function coversBudgetSec(D) {
   const m = S.date.slice(0, 7), named = []; COVER_GROUPS.forEach(function (g) { if (g[1]) named.push.apply(named, g[1]); });
   const inG = function (g) { return function (r) { return g[1] ? g[1].indexOf(r.outlet) >= 0 : named.indexOf(r.outlet) < 0; }; };
-  const has = Object.keys(D.cov).length > 0, day = forDate("meals"), month = mtd("meals");
+  const P = pInfo(), wk = P.p === "week", has = Object.keys(D.cov).length > 0, day = P.day ? forDate("meals") : wk ? inP("meals") : [], month = mtd("meals"), showFirst = P.day || wk;
   const salesOf = function (o, ds) { return agg(o, function (k) { return ds.some(function (d) { return k.indexOf(d + "|") === 0; }); }); };
   const row = function (label, ct, cm, cb, sm, sb, cls) {
     const ac = cm ? (sm || 0) / cm : null, bc = cb ? (sb || 0) / cb : null;
-    const r = [label, n0(ct), n0(cm), cb === null ? "–" : n0(cb), cb === null ? "–" : (cm - cb < -0.5 ? "(" + n0(cb - cm) + ")" : n0(cm - cb)), cb ? pct(cm / cb * 100) : "–", ac === null ? NA : usd(ac), bc === null ? "–" : usd(bc)];
+    const ctd = cb === null ? null : cb * D.el;
+    const r = [label].concat(showFirst ? [n0(ct)] : [], [n0(cm), ctd === null ? "–" : n0(ctd), ctd === null ? "–" : vcell(cm - ctd, false, n0), cb === null ? "–" : n0(cb), cb === null ? "–" : vcell(cm - cb, false, n0), cb ? pct(cm / cb * 100) : "–", ac === null ? NA : usd(ac), bc === null ? "–" : usd(bc)]);
     r.cls = cls || null; return r;
   };
   let T = [0, 0, 0, 0, 0];
@@ -685,15 +770,20 @@ function coversBudgetSec(D) {
     return row(g[0], ct, cm, cb, sm, sb);
   });
   return sec("Covers and average check vs budget", has ? "Average check = MTD sales of the outlet's budget lines ÷ MTD covers" : "No covers budget before 2027", true,
-    table([{ t: "Outlet group" }, { t: "Covers today", n: 1 }, { t: "MTD covers", n: 1 }, { t: "Month budget", n: 1 }, { t: "Over (under)", n: 1 }, { t: "% reached", n: 1 }, { t: "MTD avg check", n: 1 }, { t: "Budget avg check", n: 1 }],
+    table([{ t: "Outlet group" }].concat(showFirst ? [{ t: P.day ? "Covers today" : "Week to date", n: 1, hide: 1 }] : [], [{ t: "MTD covers", n: 1 }]).concat([{ t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "vs month budget", n: 1, hide: 1 }, { t: "% reached", n: 1 }, { t: "MTD avg check", n: 1 }, { t: "Budget avg check", n: 1 }]),
       rows, row("Total", T[0], T[1], has ? T[2] : null, T[3], has ? T[4] : null)),
     h("div", { class: "bfoot" }, h("span", { text: (has ? "Budget covers are the 2027 budget's Jonas covers (FB Covers & Hours); the dashboard uses the managers' counts where they were keyed. " : "Covers and average-check budgets start with the 2027 budget. ") +
       "Club House = Clubhouse, Ocean Club = Beach Club, Banquets & Events = events and banquets, Grab & Go / Other = Tern, Bev Cart, Butcher to Go and Kids Camp. Wine by the Case and banquet fees are left out of average check." })));
 }
 
 function viewReport() {
-  const sm = forDate("summary")[0] || {}, note = noteFor(S.date);
-  return header(sm, note).concat(kpis(sm), [h("div", { class: "grid" }, [revenueSec(sm), coversSec(sm)].concat(budgetSec(sm), [laborSec(), hourSec(), openSec(), monthSec(), itemsSec(sm), recapSec(note), tomorrowSec(note), staffSec(), exceptionsSec()]))]);
+  const sm = forDate("summary")[0] || {}, note = noteFor(S.date), P = pInfo();
+  const dayOnly = function (el) {    // sections that always show the selected day say so when a longer period is chosen
+    const n = el && !P.day && el.querySelector(".sh span");
+    if (n) n.textContent = shortDate(S.date) + " only" + (n.textContent ? " · " + n.textContent : "");
+    return el;
+  };
+  return header(sm, note).concat(kpis(sm), [h("div", { class: "grid" }, [revenueSec(sm), coversSec(sm)].concat(budgetSec(sm), [laborSec(), laborBudgetSec(), dayOnly(hourSec()), dayOnly(openSec()), monthSec(), itemsSec(sm), dayOnly(recapSec(note)), dayOnly(tomorrowSec(note)), dayOnly(staffSec()), dayOnly(exceptionsSec())]))]);
 }
 
 // ---------- by hour ----------
@@ -805,6 +895,7 @@ function render() {
       h("select", { "aria-label": "Day", onchange: function (e) { setDate(e.target.value); } }, ds.slice().reverse().map(function (d) { return h("option", { value: d, text: shortDate(d) + ", " + d.slice(0, 4), selected: d === S.date }); })),
       h("button", { type: "button", "aria-label": "Next day", disabled: i < 0 || i >= ds.length - 1, text: "›", onclick: function () { setDate(ds[i + 1]); } }))),
     h("div", { class: "grp" }, h("span", { class: "lab", text: "View" }), h("div", { class: "seg" }, TABS.map(function (t) { return h("button", { type: "button", "aria-pressed": String(S.tab === t[0]), text: t[1], onclick: function () { go(t[0]); } }); }))),
+    S.tab === "report" ? h("div", { class: "grp" }, h("span", { class: "lab", text: "Period" }), h("div", { class: "seg" }, PERIODS.map(function (x) { return h("button", { type: "button", "aria-pressed": String((S.period || "day") === x[0]), title: x[1], text: { day: "Day", week: "Week", mtd: "MTD", ytd: "YTD" }[x[0]], onclick: function () { S.period = x[0]; render(); } }); }))) : "",
     h("span", { class: "sp" }), h("span", { class: "st", text: S.loadedAt ? "Data loaded " + S.loadedAt : "" }),
     h("button", { class: "btn primary", type: "button", text: "Download PDF", onclick: printReport }));
   document.getElementById("banner").replaceChildren(S.demo ? h("div", { class: "note demo" }, h("strong", { text: "Preview copy" }), "The data is built into this file. Notes saved here are not kept.") : "");
