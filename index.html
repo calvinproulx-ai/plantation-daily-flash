@@ -173,7 +173,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-05a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-14a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -615,7 +615,7 @@ function itemsSec(sm) {
 function recapSec(note) {
   const fields = NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow" && note && note[f[0]]; });
   const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { go("notes"); } });
-  const s = sec("Manager's recap", note && note.savedBy ? "From " + note.savedBy + (note.savedAt ? ", " + note.savedAt : "") : "", true);
+  const s = sec("Clubhouse recap", note && note.savedBy ? "From " + note.savedBy + (note.savedAt ? ", " + note.savedAt : "") : "", true);
   s.append(fields.length ? h("div", { class: "recap" }, fields.map(function (f) { return h("div", null, h("div", { class: "lab", text: f[1] }), h("p", { text: note[f[0]] })); })) : h("div", { class: "empty", text: "No manager notes have been saved for this day." }), edit);
   return s;
 }
@@ -630,6 +630,14 @@ function staffSec() {
   s.append(box); return s;
 }
 function isJx(r) { return /^Jonas: /.test(r.type || ""); }     // rows from Jonas reports (open chits, voids): not BambooHR punch exceptions
+function isBx(r) { return r.type === "Beach Club recap"; }      // Beach Club end-of-day recap notes, carried in the Exceptions tab (one row per field)
+function bcRecapSec() {
+  const rows = forDate("exceptions").filter(isBx);
+  if (!rows.length) return null;
+  const who = rows[0].who;
+  return sec("Beach Club recap", "From " + (who ? who + " (" : "") + "Beach Club end-of-day recap email" + (who ? ")" : ""), true,
+    h("div", { class: "recap" }, rows.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); })));
+}
 function isOpen(r) { return r.type === "Jonas: shift open" || r.type === "Jonas: chits not updated"; }
 function voidLine() {
   const v = forDate("exceptions").filter(function (r) { return r.type === "Jonas: voids"; })[0];
@@ -647,7 +655,7 @@ function openSec() {
       rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (r.type === "Jonas: shift open" ? "var(--bad)" : "var(--warn)") }), r.dept), r.who, r.detail]; })));
 }
 function exceptionsSec() {
-  const rows = forDate("exceptions").filter(function (r) { return !isJx(r); });
+  const rows = forDate("exceptions").filter(function (r) { return !isJx(r) && !isBx(r); });
   if (!rows.length) return sec("Exceptions", "", true, h("div", { class: "empty", text: "Nothing to review for this day." }));
   return sec("Exceptions", "Time punches and records to correct in BambooHR", true, table(
     [{ t: "Type" }, { t: "Who" }, { t: "Department", hide: 1 }, { t: "Detail", wrap: 1 }, { t: "Hours left out", n: 1 }],
@@ -783,7 +791,7 @@ function viewReport() {
     if (n) n.textContent = shortDate(S.date) + " only" + (n.textContent ? " · " + n.textContent : "");
     return el;
   };
-  return header(sm, note).concat(kpis(sm), [h("div", { class: "grid" }, [revenueSec(sm), coversSec(sm)].concat(budgetSec(sm), [laborSec(), laborBudgetSec(), dayOnly(hourSec()), dayOnly(openSec()), monthSec(), itemsSec(sm), dayOnly(recapSec(note)), dayOnly(tomorrowSec(note)), dayOnly(staffSec()), dayOnly(exceptionsSec())]))]);
+  return header(sm, note).concat(kpis(sm), [h("div", { class: "grid" }, [revenueSec(sm), coversSec(sm)].concat(budgetSec(sm), [laborSec(), laborBudgetSec(), dayOnly(hourSec()), dayOnly(openSec()), monthSec(), itemsSec(sm), dayOnly(recapSec(note)), dayOnly(bcRecapSec()), dayOnly(tomorrowSec(note)), dayOnly(staffSec()), dayOnly(exceptionsSec())]))]);
 }
 
 // ---------- by hour ----------
@@ -846,7 +854,7 @@ function viewNotes() {
   const past = all("notes").map(function (n) { return n.date; }).sort().reverse().slice(0, 31);
   return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Manager notes" }), h("h1", { text: longDate(S.date) }),
       h("div", { class: "sub", text: "Sales, covers and labor fill in from Jonas and BambooHR. Add what the systems can't know. Use member numbers rather than names." }))),
-    h("div", { class: "grid" }, sec("Notes for the day", "Saved notes appear on the flash report", true, form),
+    h("div", { class: "grid" }, sec("Notes for the day", "Clubhouse notes; saved notes appear on the flash report", true, form), bcRecapSec(),
       sec("Days with notes", "Open a day to read or change its notes", true, past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." })))];
 }
 function upsertNote(row) { S.data.notes = all("notes").filter(function (n) { return n.date !== row.date; }).concat([row]); }
