@@ -186,7 +186,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18b";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -240,15 +240,34 @@ const SOURCE = { Recap: "Managers' recap, keyed by hand", Jonas: "Jonas POS" };
 const NOTE_FIELDS = [["lunchRecap", "Lunch recap"], ["dinnerRecap", "Dinner recap"], ["guestIssues", "Guest and member issues"], ["preshift", "Preshift topics"],
   ["repairs", "Repair & maintenance issues"], ["shoutOut", "Shout out"], ["kidsCamp", "Kids camp notes"], ["hoh", "View from the HOH"], ["tomorrow", "Tomorrow: reservations and events"]];
 const HEAD_FIELDS = [["weather", "Weather"], ["amManager", "AM FOH manager"], ["pmManager", "PM FOH manager"], ["kitchenMod", "Kitchen MOD"]];
+// Beach House notes typed on the page (Calvin, Dec 18, 2026); saved to the "Beach House Notes" tab (Apps Script saveNotes, venue "bh")
+const BH_HEAD = [["weather", "Weather"], ["amManager", "AM manager"], ["pmManager", "PM manager"], ["kitchenMod", "Kitchen MOD"]];
+const BH_FIELDS = [["ocRecap", "Ocean Club recap"], ["ssRecap", "Surf Side recap"], ["guestIssues", "Guest and member issues"], ["features", "Features"], ["counts", "Counts"],
+  ["preshift", "Preshift topics"], ["repairs", "Repair & maintenance issues"], ["shoutOut", "Shout out"], ["hoh", "View from the HOH"], ["tomorrow", "Tomorrow: reservations and events"]];
+const VENUES = { ch: { title: "Clubhouse", key: "notes", venue: "", head: HEAD_FIELDS, fields: NOTE_FIELDS },
+                 bh: { title: "Beach House", key: "bhnotes", venue: "bh", head: BH_HEAD, fields: BH_FIELDS } };
 const TABS = [["report", "Flash report"], ["hours", "By hour"], ["history", "History"], ["notes", "Manager notes"]];
 const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
-const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, draft: null, dirty: false, saving: false, msg: null, conflict: null, loadedAt: null, open: { ch: false, bc: false, days: false } };
+function blankVS() { return { dirty: false, saving: false, conflict: null, msg: null }; }
+const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, drafts: { ch: null, bh: null }, vs: { ch: blankVS(), bh: blankVS() },
+  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false } };
 
 function all(key) { return (S.data && S.data[key]) || []; }
 function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
 function mtd(key) { const m = S.date.slice(0, 7); return all(key).filter(function (r) { return r.date.slice(0, 7) === m && r.date <= S.date; }); }
 function dates() { return all("summary").map(function (r) { return r.date; }).sort(); }
 function noteFor(date) { return all("notes").filter(function (r) { return r.date === date; })[0] || null; }
+function vNote(v, date) { return all(VENUES[v].key).filter(function (r) { return r.date === date; })[0] || null; }
+function tonight() {    // the business day managers are closing out: today in Eastern time, until 4 AM the next morning
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(Date.now() - 4 * 3600 * 1000));
+  const g = function (t) { return p.filter(function (x) { return x.type === t; })[0].value; };
+  return g("year") + "-" + g("month") + "-" + g("day");
+}
+function navDates() {   // days with data, plus tonight so managers can enter notes before its numbers load (Calvin, Dec 18, 2026)
+  const ds = dates(), t = tonight();
+  return ds.indexOf(t) >= 0 || (ds.length && t < ds[0]) ? ds : ds.concat([t]).sort();
+}
+function hasData(date) { return dates().indexOf(date) >= 0; }
 
 // ---------- tooltip ----------
 const tipEl = document.getElementById("tip");
@@ -627,7 +646,7 @@ function itemsSec(sm) {
 }
 function recapSec(note) {
   const fields = NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow" && note && note[f[0]]; });
-  const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { S.open.ch = true; go("notes"); } });
+  const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { S.open.ch = true; go("notes", true); } });
   const s = sec("Clubhouse recap", note && note.savedBy ? "From " + note.savedBy + (note.savedAt ? ", " + note.savedAt : "") : "", true);
   s.append(fields.length ? h("div", { class: "recap" }, fields.map(function (f) { return h("div", null, h("div", { class: "lab", text: f[1] }), h("p", { text: note[f[0]] })); })) : h("div", { class: "empty", text: "No manager notes have been saved for this day." }), edit);
   return s;
@@ -645,11 +664,18 @@ function staffSec() {
 function isJx(r) { return /^Jonas: /.test(r.type || ""); }     // rows from Jonas reports (open chits, voids): not BambooHR punch exceptions
 function isBx(r) { return r.type === "Beach Club recap"; }      // Beach Club end-of-day recap notes, carried in the Exceptions tab (one row per field)
 function bcRecapSec() {
-  const rows = forDate("exceptions").filter(isBx);
-  if (!rows.length) return null;
-  const who = rows[0].who;
-  return sec("Beach Club recap", "From " + (who ? who + " (" : "") + "Beach Club end-of-day recap email" + (who ? ")" : ""), true,
-    h("div", { class: "recap" }, rows.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); })));
+  const rows = forDate("exceptions").filter(isBx), bn = vNote("bh", S.date);
+  const fields = bn ? BH_HEAD.concat(BH_FIELDS).filter(function (f) { return f[0] !== "tomorrow" && bn[f[0]] && String(bn[f[0]]).trim(); }) : [];
+  if (!rows.length && !fields.length) return null;
+  const who = rows.length ? rows[0].who : "", sub = [];
+  if (fields.length) sub.push("From " + (bn.savedBy || "a manager") + (bn.savedAt ? ", " + bn.savedAt : ""));
+  if (rows.length) sub.push((fields.length ? "and " : "From ") + (who ? who + "'s " : "the ") + "Beach Club end-of-day recap email");
+  const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { S.open.bh = true; go("notes", true); } });
+  return sec("Beach House recap", sub.join(" "), true,
+    fields.length ? h("div", { class: "recap" }, fields.map(function (f) { return h("div", null, h("div", { class: "lab", text: f[1] }), h("p", { text: bn[f[0]] })); })) : null,
+    rows.length && fields.length ? h("div", { class: "lab", style: "margin-top:12px", text: "From the recap email" }) : null,
+    rows.length ? h("div", { class: "recap" }, rows.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); })) : null,
+    edit);
 }
 function isOpen(r) { return r.type === "Jonas: shift open" || r.type === "Jonas: chits not updated"; }
 function voidLine() {
@@ -675,7 +701,11 @@ function exceptionsSec() {
     rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (EX_COLOR[r.type] || "var(--mute)") }), r.type), r.who, r.dept, r.detail, n1(r.hours)]; })));
 }
 function tomorrowSec(note) {
-  return sec("Tomorrow: reservations and events", "", true, note && note.tomorrow ? h("div", { class: "recap", style: "columns:1" }, h("div", null, h("p", { text: note.tomorrow }))) : h("div", { class: "empty", text: "Nothing entered yet. Managers can add tomorrow's reservations and events under Manager notes." }));
+  const bn = vNote("bh", S.date), parts = [];
+  if (note && note.tomorrow) parts.push(["Clubhouse", note.tomorrow]);
+  if (bn && bn.tomorrow) parts.push(["Beach House", bn.tomorrow]);
+  return sec("Tomorrow: reservations and events", "", true, parts.length ? h("div", { class: "recap", style: "columns:1" }, parts.map(function (x) { return h("div", null, parts.length > 1 ? h("div", { class: "lab", text: x[0] }) : null, h("p", { text: x[1] })); }))
+    : h("div", { class: "empty", text: "Nothing entered yet. Managers can add tomorrow's reservations and events under Manager notes." }));
 }
 // ---------- F&B sales vs budget ----------
 // Sales by Area tab: Jonas POS net sales per day by GL department and category ("Dining Room|Food"), plus the month's budget on the 1st
@@ -839,107 +869,138 @@ function viewHistory() {
 }
 
 // ---------- manager notes ----------
-function startDraft() {
-  const n = noteFor(S.date) || {};
-  S.draft = { base: n.savedAt || "" };
-  HEAD_FIELDS.concat(NOTE_FIELDS).forEach(function (f) { S.draft[f[0]] = n[f[0]] || ""; });
-  S.draft.savedBy = ""; S.dirty = false; S.conflict = null; S.msg = null;
+// Two forms, Clubhouse and Beach House, each with its own draft, save, conflict check and messages.
+function anyDirty() { return S.vs.ch.dirty || S.vs.bh.dirty; }
+function bhReady() { return Array.isArray(S.data && S.data.bhnotes); }   // the Apps Script that saves Beach House notes is live
+function startDraft(v) {
+  const V = VENUES[v], n = vNote(v, S.date) || {}, d = { base: n.savedAt || "", savedBy: "" };
+  V.head.concat(V.fields).forEach(function (f) { d[f[0]] = n[f[0]] || ""; });
+  S.drafts[v] = d; S.vs[v] = blankVS(); S.dirty = anyDirty();
 }
 function grp(key, title, meta, bad, metaId, body) {
   return h("details", { class: "vgrp", open: !!S.open[key], ontoggle: function (e) { S.open[key] = e.target.open; } },
     h("summary", null, h("h2", { text: title }), h("span", { class: bad ? "bad" : null, id: metaId || null, text: meta || "" })),
     h("div", { class: "gb" }, body));
 }
-function viewNotes() {
-  if (!S.draft) startDraft();
-  const d = S.draft, n = noteFor(S.date);
+function venueForm(v) {
+  const V = VENUES[v], st = S.vs[v];
+  if (!S.drafts[v]) startDraft(v);
+  const d = S.drafts[v];
   const field = function (f, area) {
-    const input = h(area ? "textarea" : "input", { name: f[0], value: d[f[0]], maxlength: 4000, oninput: function (e) { d[f[0]] = e.target.value; setDirty(true); } });
+    const input = h(area ? "textarea" : "input", { name: v + "-" + f[0], value: d[f[0]], maxlength: 4000, oninput: function (e) { d[f[0]] = e.target.value; setDirty(v, true); } });
     return h("label", { class: "f" }, f[1], input);
   };
-  const form = h("form", { class: "notes", onsubmit: function (e) { e.preventDefault(); saveNotes(false); } });
-  form.append(h("div", { class: "row3" }, HEAD_FIELDS.map(function (f) { return field(f, false); })));
-  form.append(h("div", { class: "two" }, NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow"; }).map(function (f) { return field(f, true); })));
-  NOTE_FIELDS.filter(function (f) { return f[0] === "tomorrow"; }).forEach(function (f) { form.append(field(f, true)); });
+  const form = h("form", { class: "notes", onsubmit: function (e) { e.preventDefault(); saveNotes(v, false); } });
+  form.append(h("div", { class: "row3" }, V.head.map(function (f) { return field(f, false); })));
+  form.append(h("div", { class: "two" }, V.fields.filter(function (f) { return f[0] !== "tomorrow"; }).map(function (f) { return field(f, true); })));
+  V.fields.filter(function (f) { return f[0] === "tomorrow"; }).forEach(function (f) { form.append(field(f, true)); });
   const bar = h("div", { class: "savebar" });
-  bar.append(h("label", { class: "f", style: "min-width:170px" }, "Your name", h("input", { name: "savedBy", value: d.savedBy, required: true, maxlength: 60, autocomplete: "name", oninput: function (e) { d.savedBy = e.target.value; } })));
-  bar.append(h("button", { class: "btn primary", type: "submit", id: "savebtn", disabled: S.saving, text: S.saving ? "Saving…" : "Save notes" }));
-  if (S.conflict) {
-    bar.append(h("span", { class: "status bad", text: (S.conflict.savedBy || "Someone") + " saved these notes at " + (S.conflict.savedAt || "an unknown time") + ", after you opened them." }),
-      h("button", { class: "btn", type: "button", text: "Load their version", onclick: function () { upsertNote(S.conflict); startDraft(); render(); } }),
-      h("button", { class: "btn", type: "button", text: "Save mine anyway", onclick: function () { saveNotes(true); } }));
-  } else bar.append(h("span", { class: "status" + (S.msg && S.msg.bad ? " bad" : ""), id: "savemsg", role: "status", text: S.msg ? S.msg.text : S.dirty ? "Unsaved changes" : "" }));
+  bar.append(h("label", { class: "f", style: "min-width:170px" }, "Your name", h("input", { name: v + "-savedBy", value: d.savedBy, required: true, maxlength: 60, autocomplete: "name", oninput: function (e) { d.savedBy = e.target.value; } })));
+  bar.append(h("button", { class: "btn primary", type: "submit", disabled: st.saving, text: st.saving ? "Saving…" : "Save " + V.title + " notes" }));
+  if (st.conflict) {
+    bar.append(h("span", { class: "status bad", text: (st.conflict.savedBy || "Someone") + " saved these notes at " + (st.conflict.savedAt || "an unknown time") + ", after you opened them." }),
+      h("button", { class: "btn", type: "button", text: "Load their version", onclick: function () { upsertNote(v, st.conflict); startDraft(v); render(); } }),
+      h("button", { class: "btn", type: "button", text: "Save mine anyway", onclick: function () { saveNotes(v, true); } }));
+  } else bar.append(h("span", { class: "status" + (st.msg && st.msg.bad ? " bad" : ""), id: "savemsg-" + v, role: "status", text: st.msg ? st.msg.text : st.dirty ? "Unsaved changes" : "" }));
   form.append(bar);
+  return form;
+}
+function venueMeta(v, extra) {
+  const V = VENUES[v], st = S.vs[v], n = vNote(v, S.date), F = V.head.concat(V.fields);
+  const filled = n ? F.filter(function (f) { return n[f[0]] && String(n[f[0]]).trim(); }).length : 0;
+  if (st.conflict) return ["Someone else saved while you were typing", true];
+  if (st.dirty) return ["Unsaved changes", true];
+  if (n && filled) return ["Saved by " + (n.savedBy || "a manager") + (n.savedAt ? ", " + n.savedAt : "") + " · " + filled + " of " + F.length + " filled" + (extra ? " · " + extra : ""), false];
+  return [extra || "No notes yet for this day", false];
+}
+function viewNotes() {
+  ["ch", "bh"].forEach(function (v) { const st = S.vs[v]; if (st.dirty || st.saving || st.conflict || (st.msg && st.msg.bad)) S.open[v] = true; });
+  const t = tonight(), isTonight = S.date === t;
 
-  // Clubhouse: the notes form. It stays open while there is anything unsaved or a message to read.
-  if (S.dirty || S.saving || S.conflict || (S.msg && S.msg.bad)) S.open.ch = true;
-  const ALLF = HEAD_FIELDS.concat(NOTE_FIELDS), filled = n ? ALLF.filter(function (f) { return n[f[0]] && String(n[f[0]]).trim(); }).length : 0;
-  const chMeta = S.conflict ? "Someone else saved while you were typing" : S.dirty ? "Unsaved changes" : n && filled ? "Saved by " + (n.savedBy || "a manager") + (n.savedAt ? ", " + n.savedAt : "") + " · " + filled + " of " + ALLF.length + " filled" : "No notes yet for this day";
-  const ch = grp("ch", "Clubhouse", chMeta, !!(S.conflict || S.dirty), "chmeta", [h("div", { class: "empty", style: "padding:2px 0 0", text: "Saved notes appear on the flash report." }), form]);
+  // Clubhouse
+  const cm = venueMeta("ch");
+  const ch = grp("ch", "Clubhouse", cm[0], cm[1], "meta-ch", [h("div", { class: "empty", style: "padding:2px 0 0", text: "Saved notes appear on the flash report." }), venueForm("ch")]);
 
-  // Beach House: the Beach Club end-of-day recap, loaded from its email each morning (read only here).
+  // Beach House: notes typed here, plus the Beach Club end-of-day recap email when it has come in (read only)
   const bx = forDate("exceptions").filter(isBx), who = bx.length ? bx[0].who : "";
-  const bc = grp("bc", "Beach House", bx.length ? (who ? "From " + who + " · " : "") + bx.length + (bx.length === 1 ? " note" : " notes") + " from the Beach Club end-of-day recap email" : "No Beach Club recap received for this day", false, null,
-    bx.length ? h("div", { class: "recap" }, bx.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); }))
-      : h("div", { class: "empty", text: "The Beach Club end-of-day recap is emailed after close and loads on the next morning's run. Nothing has come in for this day." }));
+  const mailNote = bx.length ? "recap email from " + (who || "the Beach Club") + " (" + bx.length + (bx.length === 1 ? " note)" : " notes)") : "";
+  const bm = venueMeta("bh", mailNote ? (vNote("bh", S.date) ? "plus the " : "") + mailNote : "");
+  if (!vNote("bh", S.date) && mailNote && !S.vs.bh.dirty && !S.vs.bh.conflict) bm[0] = "No notes typed here · " + mailNote;
+  const bhBody = [bhReady() ? h("div", { class: "empty", style: "padding:2px 0 0", text: "Saved notes appear on the flash report." }) : null,
+    bhReady() ? venueForm("bh") : h("div", { class: "flag", style: "margin:4px 0 0", text: "Beach House notes can't be saved yet: the data service is being updated. Try again shortly." })];
+  if (bx.length) bhBody.push(h("div", { class: "sh", style: "margin-top:18px" }, h("h2", { text: "From the Beach Club end-of-day recap email" }), h("span", { text: who ? "Sent by " + who : "" })),
+    h("div", { class: "recap" }, bx.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); })));
+  const bh = grp("bh", "Beach House", bm[0], bm[1], "meta-bh", bhBody);
 
-  const past = all("notes").map(function (x) { return x.date; }).sort().reverse().slice(0, 31);
+  const past = Array.from(new Set(all("notes").concat(all("bhnotes")).map(function (x) { return x.date; }))).sort().reverse().slice(0, 31);
   const days = grp("days", "Days with notes", past.length ? past.length + " recent day" + (past.length === 1 ? "" : "s") + " · open a day to read or change its notes" : "None yet", false, null,
     past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." }));
 
-  const setAll = function (v) { S.open.ch = v || S.dirty || !!S.conflict; S.open.bc = v; S.open.days = v; render(); };
+  const setAll = function (o) { ["ch", "bh"].forEach(function (v) { S.open[v] = o || S.vs[v].dirty || !!S.vs[v].conflict; }); S.open.days = o; render(); };
+  const banner = S.msg ? h("div", { class: "flag", style: "border-left-color:var(--bad)", text: S.msg.text })
+    : isTonight ? h("div", { class: "flag", style: "border-left-color:var(--accent)" }, h("strong", { text: "Tonight's notes." }), hasData(S.date) ? "Enter or update tonight's notes for each venue below." : "Sales, covers and labor for tonight load after tomorrow morning's run; enter tonight's notes for each venue below.")
+    : t > S.date ? h("div", { class: "flag" }, h("strong", { text: "Earlier day." }), "These are the notes for " + longDate(S.date) + ". ",
+        h("button", { class: "btn", type: "button", style: "margin-left:6px", text: "Go to tonight (" + shortDate(t) + ")", onclick: function () { setDate(t); } })) : null;
   return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Manager notes" }), h("h1", { text: longDate(S.date) }),
       h("div", { class: "sub", text: "Sales, covers and labor fill in from Jonas and BambooHR. Add what the systems can't know. Use member numbers rather than names." })),
       h("div", { class: "gtools noprint" }, h("button", { class: "btn", type: "button", text: "Open all", onclick: function () { setAll(true); } }),
         h("button", { class: "btn", type: "button", text: "Close all", onclick: function () { setAll(false); } }))),
-    h("div", { class: "grid" }, ch, bc, days)];
+    banner, h("div", { class: "grid" }, ch, bh, days)];
 }
-function upsertNote(row) { S.data.notes = all("notes").filter(function (n) { return n.date !== row.date; }).concat([row]); }
-function saveNotes(force) {
-  const d = S.draft; if (!d || S.saving) return;
-  if (!d.savedBy.trim()) { S.msg = { bad: true, text: "Add your name before saving." }; render(); return; }
-  const data = {}; HEAD_FIELDS.concat(NOTE_FIELDS).forEach(function (f) { data[f[0]] = d[f[0]]; }); data.savedBy = d.savedBy.trim();
-  S.saving = true; S.msg = null; S.conflict = null; render();
+function upsertNote(v, row) { const k = VENUES[v].key; S.data[k] = all(k).filter(function (n) { return n.date !== row.date; }).concat([row]); }
+function saveNotes(v, force) {
+  const V = VENUES[v], d = S.drafts[v], st = S.vs[v]; if (!d || st.saving) return;
+  if (v === "bh" && !bhReady()) return;
+  if (!d.savedBy.trim()) { st.msg = { bad: true, text: "Add your name before saving." }; render(); return; }
+  const data = {}; V.head.concat(V.fields).forEach(function (f) { data[f[0]] = d[f[0]]; }); data.savedBy = d.savedBy.trim();
+  const date = S.date;
+  st.saving = true; st.msg = null; st.conflict = null; S.msg = null; render();
   const done = function (res) {
-    S.saving = false;
-    if (res.conflict) { S.conflict = res.current; render(); return; }
-    upsertNote(res.saved); S.draft.base = res.saved.savedAt; S.dirty = false;
-    S.msg = { text: "Saved " + res.saved.savedAt + " by " + res.saved.savedBy + (S.demo ? " (preview only, not kept)" : "") };
+    st.saving = false;
+    if (res.conflict) { st.conflict = res.current; render(); return; }
+    upsertNote(v, res.saved); d.base = res.saved.savedAt; st.dirty = false; S.dirty = anyDirty();
+    st.msg = { text: "Saved " + res.saved.savedAt + " by " + res.saved.savedBy + (S.demo ? " (preview only, not kept)" : "") };
     render();
   };
   if (S.demo) {
     const now = new Date(); const pad = function (n) { return String(n).padStart(2, "0"); };
-    done({ saved: Object.assign({ date: S.date }, data, { savedAt: now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()) }) });
+    done({ saved: Object.assign({ date: date }, data, { savedAt: now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()) }) });
     return;
   }
-  flashPost("saveNotes", { date: S.date, baseSavedAt: d.base, force: !!force, data: data }).then(done).catch(function (e) {
-    S.saving = false; S.msg = { bad: true, text: "Not saved: " + (e.message || e) + ". Your text is still here; try again." }; render();
+  flashPost("saveNotes", { date: date, venue: V.venue, baseSavedAt: d.base, force: !!force, data: data }).then(done).catch(function (e) {
+    st.saving = false; st.msg = { bad: true, text: "Not saved: " + (e.message || e) + ". Your text is still here; try again." }; render();
   });
 }
-function setDirty(v) {
-  if (S.dirty === v) return;
-  S.dirty = v; S.msg = null;
-  const m = document.getElementById("savemsg");
-  if (m) { m.className = "status"; m.textContent = v ? "Unsaved changes" : ""; }
-  const c = document.getElementById("chmeta");
-  if (c && v) { c.className = "bad"; c.textContent = "Unsaved changes"; }
+function setDirty(v, val) {
+  const st = S.vs[v];
+  if (st.dirty === val) return;
+  st.dirty = val; st.msg = null; S.dirty = anyDirty(); S.msg = null;
+  const m = document.getElementById("savemsg-" + v);
+  if (m) { m.className = "status"; m.textContent = val ? "Unsaved changes" : ""; }
+  const c = document.getElementById("meta-" + v);
+  if (c && val) { c.className = "bad"; c.textContent = "Unsaved changes"; }
 }
 
 // ---------- shell ----------
-function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); }
+function go(tab, keepDate) {
+  // Manager notes from the top bar opens tonight's notes unless a day was picked (Calvin, Dec 18, 2026: managers enter the night's notes before its numbers load)
+  if (tab === "notes" && !keepDate && !S.picked && !S.dirty && S.date !== tonight()) { S.date = tonight(); S.picked = true; resetNotes(); }
+  S.tab = tab; render(); window.scrollTo(0, 0);
+}
+function resetNotes() { S.drafts = { ch: null, bh: null }; S.vs = { ch: blankVS(), bh: blankVS() }; S.dirty = false; S.msg = null; }
 function setDate(date) {
   if (S.dirty && date !== S.date) { S.tab = "notes"; S.msg = { bad: true, text: "Save your notes first, or reload the page to discard them." }; render(); return; }
-  S.date = date; S.picked = true; S.draft = null; S.msg = null; S.conflict = null; render();
+  S.date = date; S.picked = true; resetNotes(); render();
 }
 function printReport() { if (S.tab !== "report") { S.tab = "report"; render(); } setTimeout(function () { window.print(); }, 60); }
 function render() {
   hideTip();
-  const ds = dates(), i = ds.indexOf(S.date), sm = forDate("summary")[0] || {};
+  const ds = navDates(), i = ds.indexOf(S.date), sm = forDate("summary")[0] || {}, tn = tonight();
   document.title = (S.date ? "Daily Flash " + S.date : "Daily Flash Report") + " · The Plantation at Ponte Vedra Beach";
   document.getElementById("bar").replaceChildren(
     h("div", { class: "grp" }, h("span", { class: "lab", text: "Day" }), h("div", { class: "seg" },
       h("button", { type: "button", "aria-label": "Previous day", disabled: i <= 0, text: "‹", onclick: function () { setDate(ds[i - 1]); } }),
-      h("select", { "aria-label": "Day", onchange: function (e) { setDate(e.target.value); } }, ds.slice().reverse().map(function (d) { return h("option", { value: d, text: shortDate(d) + ", " + d.slice(0, 4), selected: d === S.date }); })),
+      h("select", { "aria-label": "Day", onchange: function (e) { setDate(e.target.value); } }, ds.slice().reverse().map(function (d) { return h("option", { value: d, text: shortDate(d) + ", " + d.slice(0, 4) + (d === tn && !hasData(d) ? " · tonight" : ""), selected: d === S.date }); })),
       h("button", { type: "button", "aria-label": "Next day", disabled: i < 0 || i >= ds.length - 1, text: "›", onclick: function () { setDate(ds[i + 1]); } }))),
     h("div", { class: "grp" }, h("span", { class: "lab", text: "View" }), h("div", { class: "seg" }, TABS.map(function (t) { return h("button", { type: "button", "aria-pressed": String(S.tab === t[0]), text: t[1], onclick: function () { go(t[0]); } }); }))),
     S.tab === "report" ? h("div", { class: "grp" }, h("span", { class: "lab", text: "Period" }), h("div", { class: "seg" }, PERIODS.map(function (x) { return h("button", { type: "button", "aria-pressed": String((S.period || "day") === x[0]), title: x[1], text: { day: "Day", week: "Week", mtd: "MTD", ytd: "YTD" }[x[0]], onclick: function () { S.period = x[0]; render(); } }); }))) : "",
@@ -947,10 +1008,16 @@ function render() {
     h("button", { class: "btn primary", type: "button", text: "Download PDF", onclick: printReport }));
   document.getElementById("banner").replaceChildren(S.demo ? h("div", { class: "note demo" }, h("strong", { text: "Preview copy" }), "The data is built into this file. Notes saved here are not kept.") : "");
   const view = document.getElementById("view");
-  const kids = !S.date ? [h("div", { class: "empty", text: "No days have been loaded yet." })] : S.tab === "hours" ? viewHours() : S.tab === "history" ? viewHistory() : S.tab === "notes" ? viewNotes() : viewReport();
+  const kids = !S.date ? [h("div", { class: "empty", text: "No days have been loaded yet." })] : S.tab === "notes" ? viewNotes() : S.tab === "history" ? viewHistory()
+    : !hasData(S.date) ? viewNoData() : S.tab === "hours" ? viewHours() : viewReport();
   view.replaceChildren.apply(view, kids.filter(Boolean));
   redraw();
   document.getElementById("foot").textContent = "Sales are point-of-sale figures, not ledger revenue" + (sm.salesSource ? " (" + sm.salesSource + ")" : "") + ". Labor is BambooHR punch hours at each person's current rate plus salaried staff at annual salary ÷ 365; it leaves out service charge, payroll taxes, benefits and overtime premium. Last year: sales and covers from Jonas; labor from Paycor 2025 timecards (worked hours at each person's 2025 rate) plus salaried pay by department, compared for the kitchen, servers, clubhouse and beach only (other departments did not clock in BambooHR the same way). Build " + BUILD + ".";
+}
+function viewNoData() {   // tonight, before its numbers load: only notes can be entered
+  return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report" }), h("h1", { text: longDate(S.date) }),
+      h("div", { class: "sub", text: "Sales, covers and labor for this day load after the next morning's run." }))),
+    h("p", { style: "margin-top:18px" }, h("button", { class: "btn primary", type: "button", text: "Enter tonight's manager notes", onclick: function () { go("notes", true); } }))];
 }
 function redraw() { document.querySelectorAll("#view .chart").forEach(function (el) { if (el._draw) el._draw(); }); }
 function fail(msg) {
@@ -960,7 +1027,7 @@ function fail(msg) {
 function accept(data, fromCache) {
   S.data = data; const ds = dates();
   // Open on the newest day unless the reader has picked one or is in the middle of typing notes.
-  if (!S.dirty && (!S.picked || ds.indexOf(S.date) < 0)) S.date = ds[ds.length - 1] || null;
+  if (!S.dirty && (!S.picked || navDates().indexOf(S.date) < 0)) S.date = ds[ds.length - 1] || null;
   if (!fromCache) S.loadedAt = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   if (!S.dirty) render();
 }
