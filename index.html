@@ -49,6 +49,30 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); font-weight: 600; }
 .seg button:disabled { color: var(--mute); cursor: default; }
 .bar .sp { flex: 1; }
+/* day picker calendar (Calvin, Dec 18, 2026: a calendar instead of a long list) */
+.calwrap { position: relative; }
+.calbtn { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.calbtn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.calpop { position: absolute; top: calc(100% + 6px); left: 36px; z-index: 30; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 10px 12px 12px; width: 300px; }
+.calhead { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.calhead select { font-weight: 700; font-size: 13px; border: 1px solid var(--rule); border-radius: 4px; padding: 4px 6px; background: var(--sheet); cursor: pointer; }
+.calnav { border: 1px solid var(--rule); background: var(--sheet); border-radius: 4px; width: 30px; height: 30px; cursor: pointer; font-size: 14px; }
+.calnav:disabled { color: var(--mute); cursor: default; }
+.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.calgrid .dow { font-size: 10px; color: var(--ink3); text-align: center; padding: 4px 0; font-weight: 600; letter-spacing: .05em; }
+.calgrid button { height: 36px; border: 0; background: transparent; border-radius: 4px; font-size: 13px; cursor: pointer; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
+.calgrid button i { display: block; width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+.calgrid button:hover:not(:disabled) { background: var(--soft); }
+.calgrid button:disabled { color: var(--mute); cursor: default; }
+.calgrid button.sel { background: var(--ink); color: var(--sheet); font-weight: 700; }
+.calgrid button.tn { box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 700; }
+.calgrid button.note i { background: var(--accent); }
+.calgrid button.sel.note i { background: var(--sheet); }
+.calfoot { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 11px; color: var(--ink3); }
+.calfoot .btn { font-size: 11.5px; min-height: 26px; padding: 3px 9px; }
+.calkey { display: inline-flex; align-items: center; gap: 4px; }
+.calkey i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.calkey b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .bar .st { font-size: 11px; color: var(--ink3); }
 .btn { border: 1px solid var(--rule); background: var(--sheet); border-radius: 4px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 28px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--sheet); }
@@ -163,6 +187,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
   .meta { width: 100%; flex-wrap: wrap; } .meta > div { flex: 1; }
   h1 { font-size: 22px; } .row3 { grid-template-columns: 1fr 1fr; } .hs { display: none; } .notes .two { grid-template-columns: 1fr; }
   .bar .in { padding: 8px 12px; } .bar .st { display: none; } footer { padding: 12px 16px; }
+  .calpop { position: fixed; left: 8px; right: 8px; width: auto; }
 }
 @page { size: letter portrait; margin: .4in; }
 @media screen and (max-width: 1020px) { .grid { grid-template-columns: 1fr; } }
@@ -186,7 +211,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18b";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18c";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -250,7 +275,7 @@ const TABS = [["report", "Flash report"], ["hours", "By hour"], ["history", "His
 const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
 function blankVS() { return { dirty: false, saving: false, conflict: null, msg: null }; }
 const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, drafts: { ch: null, bh: null }, vs: { ch: blankVS(), bh: blankVS() },
-  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false } };
+  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, cal: { open: false, month: null } };
 
 function all(key) { return (S.data && S.data[key]) || []; }
 function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
@@ -992,20 +1017,65 @@ function setDate(date) {
   if (S.dirty && date !== S.date) { S.tab = "notes"; S.msg = { bad: true, text: "Save your notes first, or reload the page to discard them." }; render(); return; }
   S.date = date; S.picked = true; resetNotes(); render();
 }
+// ---------- day picker calendar ----------
+function ymShift(ym, k) { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+function calOpen(v) { S.cal.open = v; if (v) S.cal.month = (S.date || tonight()).slice(0, 7); renderCal(); }
+function renderCal() {
+  const pop = document.getElementById("calpop"), btn = document.getElementById("calbtn");
+  if (!pop) return;
+  if (btn) btn.setAttribute("aria-expanded", String(S.cal.open));
+  pop.hidden = !S.cal.open;
+  if (!S.cal.open) { pop.replaceChildren(); return; }
+  const ds = navDates(), have = new Set(ds), tn = tonight(), latest = dates()[dates().length - 1];
+  if (!ds.length) { pop.replaceChildren(h("div", { class: "empty", text: "No days loaded yet." })); return; }
+  const noted = new Set(all("notes").concat(all("bhnotes")).map(function (r) { return r.date; }));
+  const lo = ds[0].slice(0, 7), hi = ds[ds.length - 1].slice(0, 7);
+  let m = S.cal.month || S.date.slice(0, 7); if (m < lo) m = lo; if (m > hi) m = hi; S.cal.month = m;
+  const months = []; for (let x = hi; x >= lo; x = ymShift(x, -1)) months.push(x);
+  const y = +m.slice(0, 4), mo = +m.slice(5, 7), lead = new Date(y, mo - 1, 1).getDay(), dim = new Date(y, mo, 0).getDate();
+  const nav = function (k) { S.cal.month = ymShift(S.cal.month, k); renderCal(); };
+  const pick = function (iso) { S.cal.open = false; renderCal(); if (iso !== S.date) setDate(iso); };
+  const cells = ["S", "M", "T", "W", "T", "F", "S"].map(function (x) { return h("div", { class: "dow", text: x }); });
+  for (let i = 0; i < lead; i++) cells.push(h("span"));
+  for (let d = 1; d <= dim; d++) {
+    const iso = m + "-" + String(d).padStart(2, "0"), ok = have.has(iso);
+    const cls = [iso === S.date ? "sel" : "", iso === tn ? "tn" : "", noted.has(iso) ? "note" : ""].filter(Boolean).join(" ");
+    const tip = shortDate(iso) + (iso === tn ? " · tonight" : "") + (ok && !hasData(iso) ? " · numbers load the next morning" : "") + (noted.has(iso) ? " · notes saved" : "") + (ok ? "" : " · not on the dashboard");
+    cells.push(h("button", { type: "button", class: cls || null, disabled: !ok, title: tip, "aria-label": tip, "aria-current": iso === S.date ? "date" : null, onclick: function () { pick(iso); } }, h("span", { text: String(d) }), h("i", { "aria-hidden": "true" })));
+  }
+  pop.replaceChildren(
+    h("div", { class: "calhead" },
+      h("button", { type: "button", class: "calnav", "aria-label": "Previous month", disabled: m <= lo, text: "‹", onclick: function () { nav(-1); } }),
+      h("select", { "aria-label": "Month", onchange: function (e) { S.cal.month = e.target.value; renderCal(); } }, months.map(function (x) { return h("option", { value: x, text: monthName(x), selected: x === m }); })),
+      h("button", { type: "button", class: "calnav", "aria-label": "Next month", disabled: m >= hi, text: "›", onclick: function () { nav(1); } })),
+    h("div", { class: "calgrid" }, cells),
+    h("div", { class: "calfoot" },
+      latest ? h("button", { class: "btn", type: "button", text: "Latest: " + shortDate(latest), onclick: function () { pick(latest); } }) : null,
+      have.has(tn) && tn !== latest ? h("button", { class: "btn", type: "button", text: "Tonight: " + shortDate(tn), onclick: function () { pick(tn); } }) : null,
+      h("span", { class: "calkey" }, h("i"), "notes saved"), have.has(tn) ? h("span", { class: "calkey" }, h("b"), "tonight") : null,
+      h("span", { style: "flex-basis:100%", text: "Days on the dashboard: " + shortDate(ds[0]) + ", " + ds[0].slice(0, 4) + " to " + shortDate(ds[ds.length - 1]) + ", " + ds[ds.length - 1].slice(0, 4) })));
+  if (window.innerWidth <= 860 && btn) pop.style.top = Math.round(btn.getBoundingClientRect().bottom + 6) + "px"; else pop.style.top = "";
+}
+document.addEventListener("mousedown", function (e) { if (S.cal.open && !e.target.closest(".calwrap")) calOpen(false); });
+document.addEventListener("keydown", function (e) { if (S.cal.open && e.key === "Escape") { calOpen(false); const b = document.getElementById("calbtn"); if (b) b.focus(); } });
 function printReport() { if (S.tab !== "report") { S.tab = "report"; render(); } setTimeout(function () { window.print(); }, 60); }
 function render() {
   hideTip();
   const ds = navDates(), i = ds.indexOf(S.date), sm = forDate("summary")[0] || {}, tn = tonight();
   document.title = (S.date ? "Daily Flash " + S.date : "Daily Flash Report") + " · The Plantation at Ponte Vedra Beach";
   document.getElementById("bar").replaceChildren(
-    h("div", { class: "grp" }, h("span", { class: "lab", text: "Day" }), h("div", { class: "seg" },
-      h("button", { type: "button", "aria-label": "Previous day", disabled: i <= 0, text: "‹", onclick: function () { setDate(ds[i - 1]); } }),
-      h("select", { "aria-label": "Day", onchange: function (e) { setDate(e.target.value); } }, ds.slice().reverse().map(function (d) { return h("option", { value: d, text: shortDate(d) + ", " + d.slice(0, 4) + (d === tn && !hasData(d) ? " · tonight" : ""), selected: d === S.date }); })),
-      h("button", { type: "button", "aria-label": "Next day", disabled: i < 0 || i >= ds.length - 1, text: "›", onclick: function () { setDate(ds[i + 1]); } }))),
+    h("div", { class: "grp calwrap" }, h("span", { class: "lab", text: "Day" }), h("div", { class: "seg" },
+      h("button", { type: "button", "aria-label": "Previous day", disabled: i <= 0, text: "‹", onclick: function () { S.cal.open = false; setDate(ds[i - 1]); } }),
+      h("button", { type: "button", id: "calbtn", class: "calbtn", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "Choose a day", onclick: function () { calOpen(!S.cal.open); } },
+        h("svg", { svg: true, viewBox: "0 0 16 16", "aria-hidden": "true" }, h("rect", { svg: true, x: "2", y: "3", width: "12", height: "11", rx: "1.5" }), h("path", { svg: true, d: "M2 6.5h12M5 1.5v3M11 1.5v3" })),
+        S.date ? shortDate(S.date) + ", " + S.date.slice(0, 4) + (S.date === tn && !hasData(S.date) ? " · tonight" : "") : "No days", h("span", { "aria-hidden": "true", text: "▾" })),
+      h("button", { type: "button", "aria-label": "Next day", disabled: i < 0 || i >= ds.length - 1, text: "›", onclick: function () { S.cal.open = false; setDate(ds[i + 1]); } })),
+      h("div", { id: "calpop", class: "calpop", role: "dialog", "aria-label": "Choose a day", hidden: true })),
     h("div", { class: "grp" }, h("span", { class: "lab", text: "View" }), h("div", { class: "seg" }, TABS.map(function (t) { return h("button", { type: "button", "aria-pressed": String(S.tab === t[0]), text: t[1], onclick: function () { go(t[0]); } }); }))),
     S.tab === "report" ? h("div", { class: "grp" }, h("span", { class: "lab", text: "Period" }), h("div", { class: "seg" }, PERIODS.map(function (x) { return h("button", { type: "button", "aria-pressed": String((S.period || "day") === x[0]), title: x[1], text: { day: "Day", week: "Week", mtd: "MTD", ytd: "YTD" }[x[0]], onclick: function () { S.period = x[0]; render(); } }); }))) : "",
     h("span", { class: "sp" }), h("span", { class: "st", text: S.loadedAt ? "Data loaded " + S.loadedAt : "" }),
     h("button", { class: "btn primary", type: "button", text: "Download PDF", onclick: printReport }));
+  renderCal();
   document.getElementById("banner").replaceChildren(S.demo ? h("div", { class: "note demo" }, h("strong", { text: "Preview copy" }), "The data is built into this file. Notes saved here are not kept.") : "");
   const view = document.getElementById("view");
   const kids = !S.date ? [h("div", { class: "empty", text: "No days have been loaded yet." })] : S.tab === "notes" ? viewNotes() : S.tab === "history" ? viewHistory()
