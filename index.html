@@ -211,7 +211,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18c";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18d";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -972,7 +972,7 @@ function viewNotes() {
         h("button", { class: "btn", type: "button", text: "Close all", onclick: function () { setAll(false); } }))),
     banner, h("div", { class: "grid" }, ch, bh, days)];
 }
-function upsertNote(v, row) { const k = VENUES[v].key; S.data[k] = all(k).filter(function (n) { return n.date !== row.date; }).concat([row]); }
+function upsertNote(v, row) { const k = VENUES[v].key; S.data[k] = all(k).filter(function (n) { return n.date !== row.date; }).concat([row]); lastLocal = Date.now(); }
 function saveNotes(v, force) {
   const V = VENUES[v], d = S.drafts[v], st = S.vs[v]; if (!d || st.saving) return;
   if (v === "bh" && !bhReady()) return;
@@ -1098,7 +1098,7 @@ function accept(data, fromCache) {
   S.data = data; const ds = dates();
   // Open on the newest day unless the reader has picked one or is in the middle of typing notes.
   if (!S.dirty && (!S.picked || navDates().indexOf(S.date) < 0)) S.date = ds[ds.length - 1] || null;
-  if (!fromCache) S.loadedAt = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (!fromCache) S.loadedAt = clock();
   if (!S.dirty) render();
 }
 function start() {
@@ -1130,6 +1130,42 @@ function checkBuild() {
 }
 setInterval(checkBuild, 5 * 60 * 1000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) checkBuild(); });
+
+// Live refresh (Calvin, Dec 18, 2026): open pages pick up notes and numbers saved by others every few minutes and when the
+// tab comes back into view. Never while someone is typing, saving or has the calendar open, and unsaved text is never touched.
+const REFRESH_MS = 3 * 60 * 1000;
+let lastPull = Date.now(), lastLocal = 0, pulling = false, pending = null;
+function clock() { return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
+function typing() { const a = document.activeElement; return !!(a && a.matches && a.matches("input, textarea, select")); }
+function refreshBlocked() { return S.dirty || S.vs.ch.saving || S.vs.bh.saving || S.cal.open || typing(); }
+function pullData(force) {
+  if (S.demo || !FLASH_API || pulling || document.hidden || !S.data) return;
+  if (!force && Date.now() - lastPull < REFRESH_MS) return;
+  pulling = true; lastPull = Date.now(); const asked = lastPull;
+  flashPost("getAll").then(function (data) {
+    pulling = false; pending = { data: data, asked: asked }; applyPending();
+    try { localStorage.setItem("flash-cache", JSON.stringify(data)); } catch (e) { /* cache is optional */ }
+  }).catch(function () { pulling = false; /* offline or busy: keep what is on screen and try again later */ });
+}
+function applyPending() {
+  if (!pending || refreshBlocked()) return;
+  const got = pending; pending = null;
+  if (got.asked < lastLocal) { pullData(true); return; }   // fetched before a save on this page: get a fresh copy rather than show older notes
+  const data = got.data;
+  S.loadedAt = clock();
+  if (JSON.stringify(data) === JSON.stringify(S.data)) { const st = document.querySelector("#bar .st"); if (st) st.textContent = "Data loaded " + S.loadedAt; return; }
+  const y = window.scrollY, before = S.date;
+  S.data = data;
+  if (!S.picked || navDates().indexOf(S.date) < 0) { const ds = dates(); S.date = ds[ds.length - 1] || null; }
+  if (S.date !== before) resetNotes();
+  else ["ch", "bh"].forEach(function (v) {   // someone else saved this venue's notes: show theirs (this form has no unsaved changes)
+    const d = S.drafts[v], n = vNote(v, S.date);
+    if (d && n && String(n.savedAt || "") !== String(d.base || "")) { const who = d.savedBy; startDraft(v); S.drafts[v].savedBy = who; }
+  });
+  render(); window.scrollTo(0, y);
+}
+setInterval(function () { pullData(false); applyPending(); }, 15000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) pullData(Date.now() - lastPull > 60000); });
 start();
 </script>
 </body>
