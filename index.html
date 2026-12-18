@@ -132,7 +132,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .staff li span:last-child { color: var(--ink3); white-space: nowrap; }
 
 /* notes form */
-form.notes { display: grid; gap: 12px; padding-top: 8px; max-width: 820px; }
+form.notes { display: grid; gap: 12px; padding-top: 8px; max-width: 1000px; }
 .f { display: grid; gap: 4px; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
 .f input, .f textarea { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 9px; width: 100%; }
 .f textarea { min-height: 70px; resize: vertical; line-height: 1.45; }
@@ -140,6 +140,19 @@ form.notes { display: grid; gap: 12px; padding-top: 8px; max-width: 820px; }
 .savebar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; padding-top: 10px; border-top: 1px solid var(--ink); }
 .status { font-size: 12px; color: var(--ink2); } .status.bad { color: var(--bad); }
 .past { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+/* manager notes: one collapsible group per venue (Calvin, Dec 18, 2026: less scrolling) */
+details.vgrp { grid-column: 1 / -1; margin-top: 16px; }
+details.vgrp > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px solid var(--ink); padding: 10px 0 9px; }
+details.vgrp > summary::-webkit-details-marker { display: none; }
+details.vgrp > summary h2 { font-size: 15px; margin: 0; font-weight: 700; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+details.vgrp > summary h2::before { content: "\25B8"; font-size: 12px; color: var(--ink3); display: inline-block; width: 12px; transition: transform .15s; }
+details.vgrp[open] > summary h2::before { transform: rotate(90deg); }
+details.vgrp > summary:hover h2 { color: var(--accent); }
+details.vgrp > summary span { font-size: 11.5px; color: var(--ink3); text-align: right; }
+details.vgrp > summary span.bad { color: var(--bad); font-weight: 600; }
+details.vgrp > .gb { padding: 0 0 8px; }
+.notes .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.gtools { display: flex; gap: 6px; align-items: center; }
 footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5px; color: var(--ink3); line-height: 1.5; }
 
 @media screen and (max-width: 860px) {
@@ -148,7 +161,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .kpi { border-bottom: 1px solid var(--rule); } .kpi:nth-child(2n) { border-right: 0; margin-right: 0; } .kpi:nth-last-child(-n+2) { border-bottom: 0; }
   .meta { width: 100%; flex-wrap: wrap; } .meta > div { flex: 1; }
-  h1 { font-size: 22px; } .row3 { grid-template-columns: 1fr 1fr; } .hs { display: none; }
+  h1 { font-size: 22px; } .row3 { grid-template-columns: 1fr 1fr; } .hs { display: none; } .notes .two { grid-template-columns: 1fr; }
   .bar .in { padding: 8px 12px; } .bar .st { display: none; } footer { padding: 12px 16px; }
 }
 @page { size: letter portrait; margin: .4in; }
@@ -173,7 +186,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-14a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -229,7 +242,7 @@ const NOTE_FIELDS = [["lunchRecap", "Lunch recap"], ["dinnerRecap", "Dinner reca
 const HEAD_FIELDS = [["weather", "Weather"], ["amManager", "AM FOH manager"], ["pmManager", "PM FOH manager"], ["kitchenMod", "Kitchen MOD"]];
 const TABS = [["report", "Flash report"], ["hours", "By hour"], ["history", "History"], ["notes", "Manager notes"]];
 const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
-const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, draft: null, dirty: false, saving: false, msg: null, conflict: null, loadedAt: null };
+const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, draft: null, dirty: false, saving: false, msg: null, conflict: null, loadedAt: null, open: { ch: false, bc: false, days: false } };
 
 function all(key) { return (S.data && S.data[key]) || []; }
 function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
@@ -614,7 +627,7 @@ function itemsSec(sm) {
 }
 function recapSec(note) {
   const fields = NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow" && note && note[f[0]]; });
-  const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { go("notes"); } });
+  const edit = h("button", { class: "btn noprint", type: "button", text: fields.length ? "Edit notes" : "Add notes", onclick: function () { S.open.ch = true; go("notes"); } });
   const s = sec("Clubhouse recap", note && note.savedBy ? "From " + note.savedBy + (note.savedAt ? ", " + note.savedAt : "") : "", true);
   s.append(fields.length ? h("div", { class: "recap" }, fields.map(function (f) { return h("div", null, h("div", { class: "lab", text: f[1] }), h("p", { text: note[f[0]] })); })) : h("div", { class: "empty", text: "No manager notes have been saved for this day." }), edit);
   return s;
@@ -832,16 +845,22 @@ function startDraft() {
   HEAD_FIELDS.concat(NOTE_FIELDS).forEach(function (f) { S.draft[f[0]] = n[f[0]] || ""; });
   S.draft.savedBy = ""; S.dirty = false; S.conflict = null; S.msg = null;
 }
+function grp(key, title, meta, bad, metaId, body) {
+  return h("details", { class: "vgrp", open: !!S.open[key], ontoggle: function (e) { S.open[key] = e.target.open; } },
+    h("summary", null, h("h2", { text: title }), h("span", { class: bad ? "bad" : null, id: metaId || null, text: meta || "" })),
+    h("div", { class: "gb" }, body));
+}
 function viewNotes() {
   if (!S.draft) startDraft();
-  const d = S.draft;
+  const d = S.draft, n = noteFor(S.date);
   const field = function (f, area) {
     const input = h(area ? "textarea" : "input", { name: f[0], value: d[f[0]], maxlength: 4000, oninput: function (e) { d[f[0]] = e.target.value; setDirty(true); } });
     return h("label", { class: "f" }, f[1], input);
   };
   const form = h("form", { class: "notes", onsubmit: function (e) { e.preventDefault(); saveNotes(false); } });
   form.append(h("div", { class: "row3" }, HEAD_FIELDS.map(function (f) { return field(f, false); })));
-  NOTE_FIELDS.forEach(function (f) { form.append(field(f, true)); });
+  form.append(h("div", { class: "two" }, NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow"; }).map(function (f) { return field(f, true); })));
+  NOTE_FIELDS.filter(function (f) { return f[0] === "tomorrow"; }).forEach(function (f) { form.append(field(f, true)); });
   const bar = h("div", { class: "savebar" });
   bar.append(h("label", { class: "f", style: "min-width:170px" }, "Your name", h("input", { name: "savedBy", value: d.savedBy, required: true, maxlength: 60, autocomplete: "name", oninput: function (e) { d.savedBy = e.target.value; } })));
   bar.append(h("button", { class: "btn primary", type: "submit", id: "savebtn", disabled: S.saving, text: S.saving ? "Saving…" : "Save notes" }));
@@ -851,11 +870,29 @@ function viewNotes() {
       h("button", { class: "btn", type: "button", text: "Save mine anyway", onclick: function () { saveNotes(true); } }));
   } else bar.append(h("span", { class: "status" + (S.msg && S.msg.bad ? " bad" : ""), id: "savemsg", role: "status", text: S.msg ? S.msg.text : S.dirty ? "Unsaved changes" : "" }));
   form.append(bar);
-  const past = all("notes").map(function (n) { return n.date; }).sort().reverse().slice(0, 31);
+
+  // Clubhouse: the notes form. It stays open while there is anything unsaved or a message to read.
+  if (S.dirty || S.saving || S.conflict || (S.msg && S.msg.bad)) S.open.ch = true;
+  const ALLF = HEAD_FIELDS.concat(NOTE_FIELDS), filled = n ? ALLF.filter(function (f) { return n[f[0]] && String(n[f[0]]).trim(); }).length : 0;
+  const chMeta = S.conflict ? "Someone else saved while you were typing" : S.dirty ? "Unsaved changes" : n && filled ? "Saved by " + (n.savedBy || "a manager") + (n.savedAt ? ", " + n.savedAt : "") + " · " + filled + " of " + ALLF.length + " filled" : "No notes yet for this day";
+  const ch = grp("ch", "Clubhouse", chMeta, !!(S.conflict || S.dirty), "chmeta", [h("div", { class: "empty", style: "padding:2px 0 0", text: "Saved notes appear on the flash report." }), form]);
+
+  // Beach House: the Beach Club end-of-day recap, loaded from its email each morning (read only here).
+  const bx = forDate("exceptions").filter(isBx), who = bx.length ? bx[0].who : "";
+  const bc = grp("bc", "Beach House", bx.length ? (who ? "From " + who + " · " : "") + bx.length + (bx.length === 1 ? " note" : " notes") + " from the Beach Club end-of-day recap email" : "No Beach Club recap received for this day", false, null,
+    bx.length ? h("div", { class: "recap" }, bx.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); }))
+      : h("div", { class: "empty", text: "The Beach Club end-of-day recap is emailed after close and loads on the next morning's run. Nothing has come in for this day." }));
+
+  const past = all("notes").map(function (x) { return x.date; }).sort().reverse().slice(0, 31);
+  const days = grp("days", "Days with notes", past.length ? past.length + " recent day" + (past.length === 1 ? "" : "s") + " · open a day to read or change its notes" : "None yet", false, null,
+    past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." }));
+
+  const setAll = function (v) { S.open.ch = v || S.dirty || !!S.conflict; S.open.bc = v; S.open.days = v; render(); };
   return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Manager notes" }), h("h1", { text: longDate(S.date) }),
-      h("div", { class: "sub", text: "Sales, covers and labor fill in from Jonas and BambooHR. Add what the systems can't know. Use member numbers rather than names." }))),
-    h("div", { class: "grid" }, sec("Notes for the day", "Clubhouse notes; saved notes appear on the flash report", true, form), bcRecapSec(),
-      sec("Days with notes", "Open a day to read or change its notes", true, past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." })))];
+      h("div", { class: "sub", text: "Sales, covers and labor fill in from Jonas and BambooHR. Add what the systems can't know. Use member numbers rather than names." })),
+      h("div", { class: "gtools noprint" }, h("button", { class: "btn", type: "button", text: "Open all", onclick: function () { setAll(true); } }),
+        h("button", { class: "btn", type: "button", text: "Close all", onclick: function () { setAll(false); } }))),
+    h("div", { class: "grid" }, ch, bc, days)];
 }
 function upsertNote(row) { S.data.notes = all("notes").filter(function (n) { return n.date !== row.date; }).concat([row]); }
 function saveNotes(force) {
@@ -884,6 +921,8 @@ function setDirty(v) {
   S.dirty = v; S.msg = null;
   const m = document.getElementById("savemsg");
   if (m) { m.className = "status"; m.textContent = v ? "Unsaved changes" : ""; }
+  const c = document.getElementById("chmeta");
+  if (c && v) { c.className = "bad"; c.textContent = "Unsaved changes"; }
 }
 
 // ---------- shell ----------
