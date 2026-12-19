@@ -154,6 +154,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .lyt { stroke: var(--ink); stroke-width: 2; } .lyk { display: inline-block; width: 12px; border-top: 2px solid var(--ink); vertical-align: middle; margin-right: 6px; }
 .hpick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
 .hpick label { display: grid; gap: 3px; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
+.hpick .seg button { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 600; min-height: 32px; padding: 5px 12px; }
+.hpick select:disabled { opacity: .45; cursor: not-allowed; }
 .hpick select { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; padding: 5px 8px; background: var(--sheet); cursor: pointer; min-height: 32px; }
 .kpis.k4 { grid-template-columns: repeat(4, 1fr); } .kpis.k3 { grid-template-columns: repeat(3, 1fr); }
 .cl { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; margin: 8px 0 2px; }
@@ -240,7 +242,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18h";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18i";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -968,114 +970,199 @@ function histPeriods() {
   for (let y = +last.slice(0, 4); y >= +lo.slice(0, 4); y--) out.push(["y" + y, y + (y === +last.slice(0, 4) ? " year to date, by month" : ", by month")]);
   return out;
 }
+// Covers by business area (Calvin, Dec 18, 2026): Jonas POS covers (Net Sales by Hour). Dashboard days use the Sales by Hour tab;
+// days before the dashboard use the counts coded on that day's "F&B day total" row, Chits column ("D84;C3;T38" = Dining Room 84,
+// Beach Club 3, Tern 38; Jonas Sales by Hour export, Jan 1, 2025 to Aug 19, 2026, every day tied to the day's Jonas covers).
+const COVER_DEPT = { D: "Dining Room", E: "Banquets & Events", C: "Beach Club", T: "Tern (19th Hole)", W: "Window & Bev Cart", G: "Butcher to Go", K: "Kids Camp", O: "Other F&B" };
+const HOUR_DEPT = { "Dining Room Dinner": "Dining Room", "Dining Room Dinner Guest": "Dining Room", "Dining Room Bar Guest": "Dining Room", "Dining Room Bar": "Dining Room",
+  "Beach Club": "Beach Club", "Tern": "Tern (19th Hole)", "TERN": "Tern (19th Hole)", "19th Hole": "Tern (19th Hole)", "Window and Bev Cart": "Window & Bev Cart", "Bev Cart": "Window & Bev Cart",
+  "Bev Cart Guest": "Window & Bev Cart", "Food Truck": "Window & Bev Cart", "Butcher Shop": "Butcher to Go", "Kids Camp": "Kids Camp", "Member Banquet Dining Room": "Banquets & Events",
+  "Member Banquet Beach Club": "Banquets & Events", "Member Banquet 19th Hole": "Banquets & Events", "Banquet": "Banquets & Events", "Banquets Dining Room": "Banquets & Events",
+  "Banquets Beach Club": "Banquets & Events", "Club Events": "Banquets & Events", "Club Events Beach Club": "Banquets & Events" };
+let HC = null;
+function dayCovers(iso) {   // {department: Jonas POS covers} for one day, or null when the day has no covers on record
+  if (!HC || HC.data !== S.data) {
+    HC = { data: S.data, by: {} };
+    const dash = new Set(dates());
+    all("areas").forEach(function (r) {
+      if (r.area !== "F&B day total" || dash.has(r.date)) return;
+      const o = {};
+      String(r.chits === undefined || r.chits === null ? "" : r.chits).split(";").forEach(function (p) {
+        const m = /^([A-Z])(\d+)$/.exec(p.trim()); if (m && COVER_DEPT[m[1]]) o[COVER_DEPT[m[1]]] = (o[COVER_DEPT[m[1]]] || 0) + Number(m[2]);
+      });
+      if (Object.keys(o).length || num(r.items) === 0) HC.by[r.date] = o;
+    });
+    all("hourly").forEach(function (r) {
+      if (!dash.has(r.date) || NON_FB.indexOf(r.area) >= 0) return;
+      const o = HC.by[r.date] || (HC.by[r.date] = {}), d = HOUR_DEPT[r.area] || "Other F&B"; o[d] = (o[d] || 0) + num(r.covers);
+    });
+  }
+  return Object.prototype.hasOwnProperty.call(HC.by, iso) ? HC.by[iso] : null;
+}
+function coversOn(iso, area) {   // Jonas POS covers for a day, all F&B or one business area; null = not on record
+  const pos = dayVals(iso).pos;
+  if (!area) return pos;
+  const c = dayCovers(iso);
+  if (!c) return pos === 0 ? 0 : null;
+  return c[area] || 0;
+}
 function histDay(iso, F) {
   const c = dayVals(iso), ly = lyDate(iso), l = dayVals(ly), on = hasData(iso), sm = on ? (LYX.sm[iso] || {}) : {};
-  return { date: iso, ly: ly, s: salesOn(iso, F), sl: salesOn(ly, F), fb: c.sales, fbl: l.sales, cov: c.covers, pos: c.pos, posl: l.pos, part: on && salesState(sm) === "partial",
-    labor: on ? c.labor : null, lh: on && !blank(sm.laborHours) ? num(sm.laborHours) : null, hours: on ? c.fbHours : null, fbLabor: on ? c.fbLabor : null, fbLaborL: l.fbLabor, exc: c.exc };
+  const A = { area: F.area, type: "" };
+  return { date: iso, ly: ly, s: salesOn(iso, F), sl: salesOn(ly, F), fb: c.sales, fbl: l.sales, part: on && salesState(sm) === "partial",
+    cv: coversOn(iso, F.area), cvl: coversOn(ly, F.area), cs: salesOn(iso, A), csl: salesOn(ly, A), rc: on && !blank(sm.covers) ? num(sm.covers) : (on ? null : c.covers),
+    core: on ? c.core : null, corel: l.core, fbLabor: on ? c.fbLabor : null, fbLaborL: l.fbLabor, hrs: on ? c.fbHours : null, hrsl: l.fbHours,
+    labor: on ? c.labor : null, exc: c.exc };
 }
-function histAgg(rows) {   // a change compares only days on record in both years
-  const a = { s: 0, n: 0, pc: 0, ly: 0, np: 0, skip: 0, shS: 0, shF: 0, shSl: 0, shFl: 0, cov: 0, covS: 0, pc2: 0, pos: 0, ply: 0, posl: 0,
-    lab: 0, labN: 0, lh: 0, lhN: 0, hrs: 0, hrsS: 0, fl: 0, fs: 0, lfl: 0, lfs: 0, pfl: 0, pfs: 0, exc: 0, excN: 0, days: rows.length };
-  rows.forEach(function (r) {
-    if (r.s !== null) { a.s += r.s; a.n++; }
-    if (r.s !== null && r.sl !== null) { a.pc += r.s; a.ly += r.sl; a.np++; } else a.skip++;
-    if (r.s !== null && r.fb) { a.shS += r.s; a.shF += r.fb; }
-    if (r.s !== null && r.sl !== null && r.fbl) { a.shSl += r.sl; a.shFl += r.fbl; }
-    if (r.cov !== null && r.fb !== null) { a.cov += r.cov; a.covS += r.fb; }
-    if (r.pos !== null && r.posl !== null && r.fb !== null && r.fbl !== null) { a.pos += r.pos; a.pc2 += r.fb; a.posl += r.posl; a.ply += r.fbl; }
-    if (r.labor !== null) { a.lab += r.labor; a.labN++; }
-    if (r.lh !== null) { a.lh += r.lh; a.lhN++; }
-    if (r.hours !== null && r.fb !== null) { a.hrs += r.hours; a.hrsS += r.fb; }
-    if (r.fbLabor !== null && r.fb) { a.fl += r.fbLabor; a.fs += r.fb; if (r.fbLaborL !== null && r.fbl) { a.pfl += r.fbLabor; a.pfs += r.fb; a.lfl += r.fbLaborL; a.lfs += r.fbl; } }
-    if (r.exc !== null) { a.exc += r.exc; a.excN++; }
-  });
+function pairSum(rows, cur, last) {   // this year's total, and both years over the days on record in both
+  const a = { cur: 0, n: 0, pc: 0, ly: 0, np: 0, lyAll: 0, nl: 0 };
+  rows.forEach(function (r) { const c = cur(r), l = last(r);
+    if (c !== null && c !== undefined) { a.cur += c; a.n++; }
+    if (l !== null && l !== undefined) { a.lyAll += l; a.nl++; }
+    if (c !== null && c !== undefined && l !== null && l !== undefined) { a.pc += c; a.ly += l; a.np++; } });
+  a.show = rows.length === 1 ? (a.nl ? a.lyAll : null) : (a.np ? a.ly : null);   // last year as shown beside this year
+  a.skip = rows.length - a.np;
   return a;
 }
-function chg(cur, base) {   // ▲ / ▼ percent change for a table cell
+function pairRatio(rows, n1_, d1_, n2_, d2_, mult) {   // this year's ratio over its days; last year's over the days on record in both
+  let cn = 0, cd = 0, ln = 0, ld = 0, pn = 0, pd = 0, ln1 = 0, ld1 = 0;
+  const ok = function (v) { return v !== null && v !== undefined; };
+  rows.forEach(function (r) { const a = n1_(r), b = d1_(r), c = n2_(r), d = d2_(r);
+    if (ok(c) && d) { ln1 += c; ld1 += d; }
+    if (ok(a) && b) { cn += a; cd += b; if (ok(c) && d) { pn += a; pd += b; ln += c; ld += d; } } });
+  const m = mult || 1;
+  return { cur: cd ? cn / cd * m : null, pc: pd ? pn / pd * m : null, ly: ld ? ln / ld * m : null, show: rows.length === 1 ? (ld1 ? ln1 / ld1 * m : null) : (ld ? ln / ld * m : null) };
+}
+function chg(cur, base, invert) {   // ▲ / ▼ percent change for a table cell (invert: higher is worse, as for costs)
   if (cur === null || base === null || cur === undefined || base === undefined) return NA;
   if (!base) return cur ? h("span", { title: "Nothing on record last year", text: "new" }) : "–";
   const d = (cur - base) / base * 100;
   if (Math.abs(d) < 0.5) return "0%";
-  return h("span", { class: d >= 0 ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n0(Math.abs(d)) + "%" });
+  return h("span", { class: (d >= 0) !== !!invert ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n0(Math.abs(d)) + "%" });
 }
+function chgPts(cur, base, invert) {
+  if (cur === null || base === null || cur === undefined || base === undefined) return NA;
+  const d = cur - base; if (Math.abs(d) < 0.05) return "0 pts";
+  return h("span", { class: (d >= 0) !== !!invert ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n1(Math.abs(d)) + " pts" });
+}
+const H_MEASURES = [["sales", "Sales"], ["covers", "Covers"], ["labor", "Labor"]];
 function viewHistory() {
-  const periods = histPeriods(), latest = histLatest();
+  const periods = histPeriods(), latest = histLatest(), M = S.hm || "sales";
   let hp = S.hp || (S.date || latest).slice(0, 7); if (!periods.some(function (x) { return x[0] === hp; })) hp = periods.length ? periods[0][0] : (S.date || latest).slice(0, 7);
-  const F = { area: S.ha || "", type: S.ht || "" }, filtered = !!(F.area || F.type), year = hp.charAt(0) === "y";
+  // covers are by business area only; labor is by department, so both pickers step aside for labor
+  const F = { area: M === "labor" ? "" : (S.ha || ""), type: M === "sales" ? (S.ht || "") : "" }, filtered = !!(F.area || F.type), year = hp.charAt(0) === "y";
   const areaName = (H_AREAS.filter(function (x) { return x[0] === F.area; })[0] || H_AREAS[0])[1], typeName = (H_TYPES.filter(function (x) { return x[0] === F.type; })[0] || H_TYPES[0])[1];
   const what = filtered ? [F.area ? areaName : "All F&B", F.type ? typeName : ""].filter(Boolean).join(" · ") : "All F&B";
   const daysIn = function (ym) { const out = [], n = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(); for (let d = 1; d <= n; d++) { const iso = ym + "-" + String(d).padStart(2, "0"); if (iso <= latest) out.push(iso); } return out; };
   const months = year ? (function () { const out = []; for (let m = hp.slice(1) + "-01"; m <= hp.slice(1) + "-12" && m <= latest.slice(0, 7); m = ymShift(m, 1)) out.push(m); return out; })() : [hp];
-  const groups = months.map(function (m) { const rows = daysIn(m).map(function (d) { return histDay(d, F); }); return { m: m, rows: rows, a: histAgg(rows) }; });
-  const allRows = [].concat.apply([], groups.map(function (g) { return g.rows; })), T = histAgg(allRows);
-  const pick = function (label, value, opts, set) { return h("label", null, label, h("select", { "aria-label": label, onchange: function (e) { set(e.target.value); render(); } }, opts.map(function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); }))); };
-  const pickers = h("div", { class: "hpick noprint" },
-    pick("Period", hp, periods, function (v) { S.hp = v; }), pick("Business area", F.area, H_AREAS, function (v) { S.ha = v; }), pick("Type", F.type, H_TYPES, function (v) { S.ht = v; }));
+  const groups = months.map(function (m) { return { m: m, rows: daysIn(m).map(function (d) { return histDay(d, F); }) }; });
+  const allRows = [].concat.apply([], groups.map(function (g) { return g.rows; }));
+  const pick = function (label, value, opts, set, off, why) { return h("label", { title: off ? why : null }, label, h("select", { "aria-label": label, disabled: !!off, onchange: function (e) { set(e.target.value); render(); } }, opts.map(function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); }))); };
+  const seg = h("label", null, "Show", h("div", { class: "seg" }, H_MEASURES.map(function (x) { return h("button", { type: "button", "aria-pressed": String(M === x[0]), text: x[1], onclick: function () { S.hm = x[0]; render(); } }); })));
+  const pickers = h("div", { class: "hpick noprint" }, seg,
+    pick("Period", hp, periods, function (v) { S.hp = v; }),
+    pick("Business area", M === "labor" ? "" : (S.ha || ""), H_AREAS, function (v) { S.ha = v; }, M === "labor", "Labor is by department, so it is shown for all F&B"),
+    pick("Type", M === "sales" ? (S.ht || "") : "", H_TYPES, function (v) { S.ht = v; }, M !== "sales", M === "covers" ? "Covers are not split by food and beverage" : "Labor is by department, so it is shown for all F&B"));
+  const mName = { sales: "Sales", covers: "Covers", labor: "Labor" }[M];
   const title = year ? hp.slice(1) + (hp.slice(1) === latest.slice(0, 4) ? " year to date" : "") : monthName(hp);
   const span = allRows.length ? shortDate(allRows[0].date) + " – " + shortDate(allRows[allRows.length - 1].date) + ", " + allRows[allRows.length - 1].date.slice(0, 4) : "";
   const lySpan = allRows.length ? shortDate(allRows[0].ly) + " – " + shortDate(allRows[allRows.length - 1].ly) + ", " + allRows[allRows.length - 1].ly.slice(0, 4) : "";
-  const head = h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · History" }), h("h1", { text: title + " · " + what }),
+  const head = h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · History · " + mName }), h("h1", { text: title + " · " + what }),
     h("div", { class: "sub", text: (span ? span + " compared with " + lySpan + " (same weekday last year)" : "No days in this period yet") + (year ? " · select a month to see its days" : " · select a day to open its report") })), pickers);
   if (!allRows.length) return [head, h("div", { class: "empty", text: "No days with numbers in this period yet." })];
 
-  // summary strip
+  // the measures, for any set of days
+  const G = {
+    sales: function (R) { return pairSum(R, function (r) { return r.s; }, function (r) { return r.sl; }); },
+    share: function (R) { return pairRatio(R, function (r) { return r.s; }, function (r) { return r.fb; }, function (r) { return r.sl; }, function (r) { return r.fbl; }, 100); },
+    covers: function (R) { return pairSum(R, function (r) { return r.cv; }, function (r) { return r.cvl; }); },
+    check: function (R) { return pairRatio(R, function (r) { return r.cv ? r.cs : null; }, function (r) { return r.cv; }, function (r) { return r.cvl ? r.csl : null; }, function (r) { return r.cvl; }); },
+    reported: function (R) { return pairSum(R, function (r) { return r.rc; }, function () { return null; }); },
+    core: function (R) { return pairSum(R, function (r) { return r.core; }, function (r) { return r.corel; }); },
+    lpct: function (R) { return pairRatio(R, function (r) { return r.fbLabor; }, function (r) { return r.fb; }, function (r) { return r.fbLaborL; }, function (r) { return r.fbl; }, 100); },
+    hrs: function (R) { return pairSum(R, function (r) { return r.hrs; }, function (r) { return r.hrsl; }); },
+    splh: function (R) { return pairRatio(R, function (r) { return r.hrs ? r.fb : null; }, function (r) { return r.hrs; }, function (r) { return r.hrsl ? r.fbl : null; }, function (r) { return r.hrsl; }); },
+    exc: function (R) { return pairSum(R, function (r) { return r.exc; }, function () { return null; }); }
+  };
   const k = function (label, value, sub) { return h("div", { class: "kpi" }, h("div", { class: "lab", text: label }), h("div", { class: "v", text: value }), h("div", { class: "s" }, sub || " ")); };
-  const vsLy = function (cur, base, word) { return cur === null || cur === undefined ? h("span", { text: "No figure this year to compare" }) : base ? (delta(cur, base, word || "vs last year") || h("span", { text: "In line with last year" })) : h("span", { text: "No last-year figure to compare" }); };
-  const left = T.skip ? " · " + T.skip + " day" + (T.skip === 1 ? "" : "s") + " not on record in both years left out of the change" : "";
-  const salesK = k(filtered ? what + " sales" : "F&B sales", T.n ? usd0(T.s) : NA, [vsLy(T.pc, T.ly), h("div", { text: "Same days last year: " + usd0(T.ly) + left })]);
+  const vs = function (a, fmt, invert, word) {   // sub line for a pairSum
+    if (!a.n) return "Not on record";
+    if (!a.np) return "No last-year figure to compare";
+    const d = deltaInv(a.pc, a.ly, "vs last year", invert) || h("span", { text: "In line with last year" });
+    return [d, h("div", { text: (word || "Same days last year: ") + fmt(a.ly) + (a.skip && a.np ? " (" + a.np + " days on record both years)" : "") })];
+  };
+  const vsR = function (x, fmt, pts, invert) {
+    if (x.cur === null) return "Not on record";
+    if (x.ly === null) return "No last-year figure to compare";
+    return [pts ? deltaPts(x.cur, x.ly, invert) : (deltaInv(x.cur, x.ly, "vs last year", invert) || h("span", { text: "In line with last year" })), h("div", { text: "Same days last year: " + fmt(x.ly) })];
+  };
+  const T = {}; Object.keys(G).forEach(function (key) { T[key] = G[key](allRows); });
   let strip;
-  if (filtered) {
-    const sh = T.shF ? T.shS / T.shF * 100 : null, shl = T.shFl ? T.shSl / T.shFl * 100 : null;
-    strip = h("div", { class: "kpis k3" }, salesK,
-      k("Share of F&B sales", sh === null ? NA : pct(sh), shl === null ? "No last-year figure to compare" : [deltaPts(sh, shl), h("div", { text: "Last year: " + pct(shl) })]),
-      k("Days with sales", n0(allRows.filter(function (r) { return r.s; }).length), "Last year: " + n0(allRows.filter(function (r) { return r.sl; }).length) + " days"));
+  if (M === "sales") {
+    strip = filtered ? h("div", { class: "kpis k3" }, k(what + " sales", T.sales.n ? usd0(T.sales.cur) : NA, vs(T.sales, usd0)),
+        k("Share of F&B sales", T.share.cur === null ? NA : pct(T.share.cur), T.share.ly === null ? "No last-year figure to compare" : [deltaPts(T.share.cur, T.share.ly), h("div", { text: "Last year: " + pct(T.share.ly) })]),
+        k("Difference", T.sales.np ? (T.sales.pc - T.sales.ly < 0 ? "−" : "+") + usd0(Math.abs(T.sales.pc - T.sales.ly)) : NA, "vs the same days last year"))
+      : h("div", { class: "kpis k4" }, k("F&B sales", T.sales.n ? usd0(T.sales.cur) : NA, vs(T.sales, usd0)),
+        k("Difference", T.sales.np ? (T.sales.pc - T.sales.ly < 0 ? "−" : "+") + usd0(Math.abs(T.sales.pc - T.sales.ly)) : NA, "vs the same days last year"),
+        k("Covers (Jonas POS)", T.covers.n ? n0(T.covers.cur) : NA, vs(T.covers, n0)),
+        k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.lpct, pct, true, true)));
+  } else if (M === "covers") {
+    strip = h("div", { class: "kpis k3" }, k((F.area ? what + " covers" : "Covers") + " (Jonas POS)", T.covers.n ? n0(T.covers.cur) : NA, vs(T.covers, n0)),
+      k("Avg check", T.check.cur === null ? NA : usd(T.check.cur), vsR(T.check, usd)),
+      F.area ? k("Share of covers", (function () { const t = pairRatio(allRows, function (r) { return r.cv; }, function (r) { const x = dayVals(r.date).pos; return x; }, function (r) { return r.cvl; }, function (r) { return dayVals(r.ly).pos; }, 100); return t.cur === null ? NA : pct(t.cur); })(), "of all F&B covers")
+        : k("Reported covers", T.reported.n ? n0(T.reported.cur) : NA, "Managers' recaps where kept; Jonas otherwise. The change is measured on Jonas POS counts."));
   } else {
-    const ck = T.pos ? T.pc2 / T.pos : null, ckl = T.posl ? T.ply / T.posl : null, lp = T.fs ? T.fl / T.fs * 100 : null, plp = T.pfs ? T.pfl / T.pfs * 100 : null, llp = T.lfs ? T.lfl / T.lfs * 100 : null;
-    strip = h("div", { class: "kpis k4" }, salesK,
-      k("Covers", T.covS || T.cov ? n0(T.cov) : NA, T.posl ? [vsLy(T.pos, T.posl), h("div", { text: "Compared on Jonas POS counts: " + n0(T.pos) + " · last year " + n0(T.posl) })] : "No last-year figure to compare"),
-      k("POS avg check", ck === null ? NA : usd(ck), ckl === null ? "No last-year figure to compare" : [vsLy(ck, ckl), h("div", { text: "Last year: " + usd(ckl) })]),
-      k("F&B labor %", lp === null ? NA : pct(lp), llp === null ? (lp === null ? "Labor on record from Aug 20, 2026" : "No last-year labor for these days") : [deltaPts(lp, llp, true), h("div", { text: "Same days last year: " + pct(llp) })]));
+    strip = h("div", { class: "kpis k4" }, k("Labor cost", T.core.n ? usd0(T.core.cur) : NA, T.core.n ? vs(T.core, usd0, true) : "Labor on record from Aug 20, 2026"),
+      k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.lpct, pct, true, true)),
+      k("F&B labor hours", T.hrs.n ? n0(T.hrs.cur) : NA, T.hrs.n ? vs(T.hrs, n0, true) : "Labor on record from Aug 20, 2026"),
+      k("Sales per labor hour", T.splh.cur === null ? NA : usd(T.splh.cur), T.splh.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.splh, usd)));
   }
 
   // chart: this year as columns, last year as a line across each column
-  const unit = year ? groups.map(function (g) { return { label: asDate(g.m + "-01").toLocaleDateString("en-US", { month: "short" }), title: monthName(g.m), v: g.a.n ? g.a.s : null, ly: g.a.np ? g.a.ly : null, sel: false, go: function () { S.hp = g.m; render(); } }; })
-    : allRows.map(function (r) { return { label: String(asDate(r.date).getDate()), title: shortDate(r.date) + " · last year " + shortDate(r.ly), v: r.s, ly: r.sl, sel: r.date === S.date, go: hasData(r.date) ? function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); } : null }; });
-  const chart = columns(unit.map(function (u) { return { label: u.label, title: u.title, parts: [{ v: num(u.v), c: u.sel ? "var(--accent)" : "var(--mute)" }], ly: u.ly,
-      tip: [[filtered ? what : "F&B sales", u.v === null ? NA : usd0(u.v)], ["Same days last year", u.ly === null ? NA : usd0(u.ly)]], onclick: u.go }; }),
-    { label: what + " sales by " + (year ? "month" : "day") + ", with last year", fmt: usd0, height: 160, left: 52 });
+  const main = M === "sales" ? G.sales : M === "covers" ? G.covers : G.core, fmt = M === "covers" ? n0 : usd0;
+  const unitRows = year ? groups.map(function (g) { return { label: asDate(g.m + "-01").toLocaleDateString("en-US", { month: "short" }), title: monthName(g.m), R: g.rows, sel: false, go: function () { S.hp = g.m; render(); } }; })
+    : allRows.map(function (r) { return { label: String(asDate(r.date).getDate()), title: shortDate(r.date) + " · last year " + shortDate(r.ly), R: [r], sel: r.date === S.date, go: hasData(r.date) ? function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); } : null }; });
+  const chartName = M === "sales" ? (filtered ? what : "F&B") + " sales" : M === "covers" ? (F.area ? what + " covers" : "Covers") : "Labor cost (kitchen, servers, clubhouse, beach)";
+  const chart = columns(unitRows.map(function (u) { const a = main(u.R), v = a.n ? a.cur : null;
+      return { label: u.label, title: u.title, parts: [{ v: num(v), c: u.sel ? "var(--accent)" : "var(--mute)" }], ly: a.show,
+        tip: [["This year", v === null ? NA : fmt(v)], ["Same days last year", a.show === null ? NA : fmt(a.show)]], onclick: u.go }; }),
+    { label: chartName + " by " + (year ? "month" : "day") + ", with last year", fmt: fmt, height: 160, left: 52 });
   const key = h("div", { class: "leg" }, h("span", null, h("span", { class: "dot", style: "background:var(--mute)" }), "This year"), h("span", null, h("span", { class: "lyk" }), "Same days last year"));
 
   // table
-  const lyCell = function (v, iso) { return v === null ? NA : h("span", { title: iso ? "Last year: " + shortDate(iso) + ", " + iso.slice(0, 4) : null, text: usd0(v) }); };
-  let heads, rows, foot;
-  const label = function (r) { return year ? monthName(r.m) : shortDate(r.date); };
-  const recs = year ? groups.map(function (g) { return { m: g.m, a: g.a }; }) : allRows.map(function (r) { return { r: r, a: histAgg([r]) }; });
-  const click = function (x, row) {
-    if (year) { row.cls = "click"; row.onclick = function () { S.hp = x.m; render(); window.scrollTo(0, 0); }; }
-    else if (hasData(x.r.date)) { row.cls = "click" + (x.r.date === S.date ? " sel" : ""); row.onclick = function () { S.tab = "report"; setDate(x.r.date); window.scrollTo(0, 0); }; }
-    return row;
+  const lyCell = function (v, f, iso) { return v === null ? NA : h("span", { title: iso ? "Last year: " + shortDate(iso) + ", " + iso.slice(0, 4) : null, text: f(v) }); };
+  const cur = function (a, f) { return a.n ? f(a.cur) : NA; }, curR = function (x, f) { return x.cur === null ? NA : f(x.cur); };
+  let heads;
+  const line = function (lab, R, one) {
+    const iso = one ? R[0].ly : null, g = {}; Object.keys(G).forEach(function (key) { g[key] = G[key](R); });
+    const sfx = one && R[0].part ? " (partial)" : "";
+    if (M === "sales") {
+      const dif = g.sales.np ? g.sales.pc - g.sales.ly : (one && R[0].s !== null && R[0].sl !== null ? R[0].s - R[0].sl : null);
+      const base = [lab, g.sales.n ? usd0(g.sales.cur) + sfx : NA, lyCell(g.sales.show, usd0, iso), dif === null ? NA : (dif < 0 ? "−" : "+") + usd0(Math.abs(dif)), g.sales.np ? chg(g.sales.pc, g.sales.ly) : NA];
+      return filtered ? base.concat([curR(g.share, pct), g.share.show === null ? NA : pct(g.share.show)]) : base;
+    }
+    if (M === "covers") {
+      const r = [lab, cur(g.covers, n0), lyCell(g.covers.show, n0, iso), g.covers.np ? chg(g.covers.pc, g.covers.ly) : NA, curR(g.check, usd), g.check.show === null ? NA : usd(g.check.show), g.check.show !== null && g.check.cur !== null ? chg(g.check.cur, g.check.show) : NA];
+      return F.area ? r : r.concat([cur(g.reported, n0)]);
+    }
+    return [lab, cur(g.core, usd0), lyCell(g.core.show, usd0, iso), g.core.np ? chg(g.core.pc, g.core.ly, true) : NA, curR(g.lpct, pct), g.lpct.show === null ? NA : pct(g.lpct.show),
+      g.lpct.cur !== null && g.lpct.show !== null ? chgPts(g.lpct.cur, g.lpct.show, true) : NA, cur(g.hrs, n1), g.hrs.show === null ? NA : n1(g.hrs.show), curR(g.splh, usd), g.splh.show === null ? NA : usd(g.splh.show),
+      cur(g.exc, n0)];
   };
-  if (filtered) {
-    heads = [{ t: year ? "Month" : "Day" }, { t: "Sales", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "Share of F&B", n: 1 }, { t: "Last year share", n: 1, hide: 1 }];
-    const line = function (lab, a, r) { return [lab, a.n ? usd0(a.s) + (r && r.part ? " (partial)" : "") : NA, r ? lyCell(r.sl, r.ly) : a.np ? lyCell(a.ly) : NA, a.np ? chg(a.pc, a.ly) : NA, a.shF ? pct(a.shS / a.shF * 100) : NA, a.shFl ? pct(a.shSl / a.shFl * 100) : NA]; };
-    rows = recs.map(function (x) { return click(x, line(year ? label(x) : label(x.r), x.a, year ? null : x.r)); });
-    foot = line(year ? "Year" : "Month", T, null);
-  } else {
-    heads = [{ t: year ? "Month" : "Day" }, { t: "F&B sales", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "Covers", n: 1 }, { t: "Avg check", n: 1, hide: 1 }, { t: "Labor hours", n: 1, hide: 1 },
-      { t: "Total labor", n: 1 }, { t: "F&B labor %", n: 1 }, { t: "Last year labor %", n: 1, hide: 1 }, { t: "Sales / labor hr", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }];
-    const line = function (lab, a, r) {
-      const lab$ = !a.labN ? NA : year && a.labN < a.n ? h("span", { title: "Labor on record for " + a.labN + " of " + a.n + " days", text: usd0(a.lab) + "*" }) : usd0(a.lab);
-      return [lab, a.n ? usd0(a.s) + (r && r.part ? " (partial)" : "") : NA, r ? lyCell(r.sl, r.ly) : a.np ? lyCell(a.ly) : NA, a.np ? chg(a.pc, a.ly) : NA, a.covS || a.cov ? n0(a.cov) : NA, a.cov ? usd(a.covS / a.cov) : NA,
-        a.lhN ? n1(a.lh) : NA, lab$, a.fs ? pct(a.fl / a.fs * 100) : NA, a.lfs ? pct(a.lfl / a.lfs * 100) : NA, a.hrs ? usd(a.hrsS / a.hrs) : NA, a.excN ? n0(a.exc) : NA];
-    };
-    rows = recs.map(function (x) { return click(x, line(year ? label(x) : label(x.r), x.a, year ? null : x.r)); });
-    foot = line(year ? "Year" : "Month", T, null);
-  }
-  const note = (year ? months.length + " month" + (months.length === 1 ? "" : "s") : allRows.length + " day" + (allRows.length === 1 ? "" : "s")) + " · last year is the same weekday, 364 days back" + (T.skip ? " · " + T.skip + " day" + (T.skip === 1 ? "" : "s") + " left out of the change" : "");
-  const basis = filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years. Covers and labor are kept for all F&B only." :
-    (year && T.labN < T.n ? "* Total labor for part of the period only. " : "") + "Labor is on record from Aug 20, 2026 (BambooHR) and Aug 21, 2025 (Paycor). Covers are the reported covers; the change in covers is measured on Jonas POS counts both years, as on the flash report.";
+  if (M === "sales") heads = [{ t: year ? "Month" : "Day" }, { t: filtered ? "Sales" : "F&B sales", n: 1 }, { t: "Last year", n: 1 }, { t: "Difference", n: 1, hide: 1 }, { t: "Change", n: 1 }].concat(filtered ? [{ t: "Share of F&B", n: 1 }, { t: "Last year share", n: 1, hide: 1 }] : []);
+  else if (M === "covers") heads = [{ t: year ? "Month" : "Day" }, { t: "Covers", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "Avg check", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1, hide: 1 }].concat(F.area ? [] : [{ t: "Reported covers", n: 1, hide: 1 }]);
+  else heads = [{ t: year ? "Month" : "Day" }, { t: "Labor cost", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "F&B labor %", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1, hide: 1 },
+    { t: "F&B hours", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Sales / labor hr", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }];
+  const rows = year ? groups.map(function (g) { const row = line(monthName(g.m), g.rows, false); row.cls = "click"; row.onclick = function () { S.hp = g.m; render(); window.scrollTo(0, 0); }; return row; })
+    : allRows.map(function (r) { const row = line(shortDate(r.date), [r], true); if (hasData(r.date)) { row.cls = "click" + (r.date === S.date ? " sel" : ""); row.onclick = function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); }; } return row; });
+  const foot = line(year ? "Year" : "Month", allRows, false);
+  const skip = main(allRows).skip;
+  const note = (year ? months.length + " month" + (months.length === 1 ? "" : "s") : allRows.length + " day" + (allRows.length === 1 ? "" : "s")) + " · last year is the same weekday, 364 days back" + (skip ? " · " + skip + " day" + (skip === 1 ? "" : "s") + " not on record in both years left out of the change" : "");
+  const basis = M === "sales" ? (filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years." : "F&B sales are Jonas net sales, the same basis both years.")
+    : M === "covers" ? "Covers are Jonas POS counts (Net Sales by Hour) both years, the basis the flash report compares on; avg check is sales ÷ those covers." + (F.area ? " Wine by the Case and banquet fees carry no covers." : " Reported covers are the managers' recap counts where kept, shown for reference.")
+    : "Labor cost is the kitchen, servers, clubhouse and beach, as on the flash report: BambooHR from Aug 20, 2026; Paycor 2025 timecards plus salaried pay for last year (Aug 21, 2025 on). F&B labor % and hours are kitchen and servers. Exceptions are this year's punch exceptions.";
   return [head, strip,
-    h("div", { class: "grid" }, sec(what + " sales by " + (year ? "month" : "day"), "", true, key, chart),
+    h("div", { class: "grid" }, sec(chartName + " by " + (year ? "month" : "day"), "", true, key, chart),
       sec(year ? "Results by month" : "Daily results", note, true, table(heads, rows, foot), h("div", { class: "bfoot" }, h("span", { text: basis }))))];
 }
 
