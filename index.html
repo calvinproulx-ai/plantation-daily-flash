@@ -109,6 +109,7 @@ h1 { font-size: 27px; line-height: 1.15; margin: 3px 0 4px; letter-spacing: -.01
 .kpis { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--ink); }
 .kbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px 0 0; font-size: 11.5px; color: var(--ink3); }
 .kbar .seg button { font-size: 11.5px; min-height: 26px; padding: 4px 10px; }
+.tseg { margin: 4px 0 8px; } .tseg button { font-size: 11.5px; min-height: 26px; padding: 4px 10px; }
 .club { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; margin-top: 10px; padding: 9px 0 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--ink2); }
 .club .cv { font-size: 19px; font-weight: 750; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; }
 .club .clw { color: var(--ink3); }
@@ -250,7 +251,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-19f";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-19g";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -740,24 +741,31 @@ function lyMtdLine() {
   const d = delta(L.cur, L.ly, "vs last year");
   return h("div", { class: "bfoot" }, h("span", null, "Same days last year (" + span + "): " + usd0(L.ly) + (L.skip ? " over " + L.n + " day" + (L.n === 1 ? "" : "s") + " (" + L.skip + " day" + (L.skip === 1 ? "" : "s") + " without sales on record in one of the years left out)" : "") + " · ", d || "no prior-year sales to compare"));
 }
+// Top 15 ranks by dollar sales or by number sold (Calvin, Dec 19, 2026). Ranking by number sold leaves out $0 lines (to-go markers, comps).
+const TOP_BY = [["sales", "$ sales"], ["qty", "Number sold"]];
+function topToggle(by) { return h("div", { class: "seg tseg noprint", role: "group", "aria-label": "Rank items by" }, h("button", { type: "button", disabled: true, text: "Rank by" }), TOP_BY.map(function (x) { return h("button", { type: "button", "aria-pressed": String(by === x[0]), text: x[1], onclick: function () { S.topBy = x[0]; render(); } }); })); }
+function topRank(rows, by) {
+  const q = function (r) { return num(r.qty); }, v = function (r) { return num(r.sales); };
+  return (by === "qty" ? rows.filter(function (r) { return v(r) > 0; }) : rows.slice()).sort(function (a, b) { return by === "qty" ? (q(b) - q(a) || v(b) - v(a)) : (v(b) - v(a) || q(b) - q(a)); }).slice(0, 15);
+}
 function itemsSec(sm) {
-  const P = pInfo();
+  const P = pInfo(), by = S.topBy || "sales", rk = by === "qty" ? " · ranked by number sold" : " · ranked by $ sales";
   if (!P.day) {
     const g = {}; inP("items").forEach(function (r) { if (NON_FB.indexOf(r.area) >= 0) return; const k = r.code + "|" + r.area; const a = g[k] || (g[k] = { item: r.item, area: r.area, qty: 0, sales: 0 }); a.qty += num(r.qty); a.sales += num(r.sales); });
-    const rows = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.sales - a.sales; }).slice(0, 15);
+    const rows = topRank(Object.keys(g).map(function (k) { return g[k]; }), by);
     if (!rows.length) return sec("Top 15 F&B items sold", P.note, false, h("div", { class: "empty", text: "No item detail on the dashboard for this period." }));
-    const top = rows[0].sales || 1, early = P.days.some(function (d) { return d <= "2026-11-26" && d !== "2026-11-20"; });
-    return sec("Top 15 F&B items sold", P.note, false, table(
+    const top = (by === "qty" ? rows[0].qty : rows[0].sales) || 1, early = P.days.some(function (d) { return d <= "2026-11-26" && d !== "2026-11-20"; });
+    return sec("Top 15 F&B items sold", P.note + rk, false, topToggle(by), table(
       [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Outlet", hide: 1 }, { t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "", b: 1 }],
-      rows.map(function (r, i) { return [h("span", { class: "rk", text: String(i + 1) }), r.item, AREA_LABEL[r.area] || r.area, n0(r.qty), usd0(r.sales), bar(r.sales / top, "var(--s2)")]; })),
+      rows.map(function (r, i) { return [h("span", { class: "rk", text: String(i + 1) }), r.item, AREA_LABEL[r.area] || r.area, n0(r.qty), usd0(r.sales), bar((by === "qty" ? r.qty : r.sales) / top, "var(--s2)")]; })),
       early ? h("div", { class: "bfoot" }, h("span", { text: "Days before Nov 27, 2026 come from the Jonas export, which kept only each day's top 15 items, so smaller items are understated." })) : null);
   }
-  const rows = forDate("items").filter(function (r) { return NON_FB.indexOf(r.area) < 0; }).sort(function (a, b) { return num(b.sales) - num(a.sales); }).slice(0, 15);
+  const rows = topRank(forDate("items").filter(function (r) { return NON_FB.indexOf(r.area) < 0; }), by);
   if (!rows.length) return sec("Top 15 F&B items sold", "", false, h("div", { class: "empty", text: salesState(sm) === "zero" ? "No F&B items sold this day." : NA + ": item detail comes from the Jonas Sales by Category report, which was not received for this day." }));
-  const top = num(rows[0].sales) || 1;
-  return sec("Top 15 F&B items sold", "Jonas sales categories", false, table(
+  const top = num(by === "qty" ? rows[0].qty : rows[0].sales) || 1;
+  return sec("Top 15 F&B items sold", "Jonas sales categories" + rk, false, topToggle(by), table(
     [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Outlet", hide: 1 }, { t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "", b: 1 }],
-    rows.map(function (r, i) { return [h("span", { class: "rk", text: String(i + 1) }), r.item, AREA_LABEL[r.area] || r.area, n0(r.qty), usd0(r.sales), bar(num(r.sales) / top, "var(--s2)")]; })));
+    rows.map(function (r, i) { return [h("span", { class: "rk", text: String(i + 1) }), r.item, AREA_LABEL[r.area] || r.area, n0(r.qty), usd0(r.sales), bar(num(by === "qty" ? r.qty : r.sales) / top, "var(--s2)")]; })));
 }
 function recapSec(note) {
   const fields = NOTE_FIELDS.filter(function (f) { return f[0] !== "tomorrow" && note && note[f[0]]; });
