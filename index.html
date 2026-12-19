@@ -250,7 +250,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-19d";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-19e";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -314,7 +314,7 @@ const TABS = [["report", "Flash report"], ["hours", "By hour"], ["pmix", "Produc
 const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
 function blankVS() { return { dirty: false, saving: false, conflict: null, msg: null }; }
 const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, drafts: { ch: null, bh: null }, vs: { ch: blankVS(), bh: blankVS() },
-  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, sub: {}, cal: { open: false, month: null }, pm: { outlet: "", grp: "", sort: "net", all: false } };
+  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, sub: {}, cal: { open: false, month: null }, pm: { outlet: "", grp: "", sort: "net", all: false, shut: {}, more: {} } };
 
 function all(key) { return (S.data && S.data[key]) || []; }
 function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
@@ -1019,7 +1019,7 @@ function viewPmix() {
   const pLab = { day: "Day", week: "Week to date", mtd: "Month to date", ytd: "Year to date" }[p];
   const outOf = function (r) { return PM_OUT[r[0]] || "Other F&B"; };
   const pick = function (label, value, opts, set) {
-    return h("label", null, label, h("select", { "aria-label": label, onchange: function (e) { set(e.target.value); P.all = false; render(); } },
+    return h("label", null, label, h("select", { "aria-label": label, onchange: function (e) { set(e.target.value); P.all = false; P.more = {}; render(); } },
       opts.map(function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); })));
   };
   // one line per item: a code rung in more than one POS area of the outlet is one item
@@ -1070,37 +1070,47 @@ function viewPmix() {
     k("Average price", F.qty ? usd(F.net / F.qty) : NA, hasLY && F.lq ? "Last year: " + usd(F.ln / F.lq) : " "),
     k("Different items sold", n0(F.n), hasLY ? "Last year: " + n0(F.pn) : " "));
   SEC_SCOPE = "fb";
-  const topG = groups.length ? Math.max.apply(null, groups.map(function (g) { return g.net; })) || 1 : 1;
-  const catSec = sec("Sales by menu category", "Select a category to see its items", false, table(
-    [{ t: "Menu category" }, { t: "Sold", n: 1, hide: 1 }, { t: "Sales", n: 1 }, { t: "Share", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }, { t: "", b: 1 }],
-    groups.map(function (g) {
-      const row = [g.name, n0(g.qty), usd0(g.net), share(g.net), hasLY ? usd0(g.ln) : NA, chg(g.net, g.ln), bar(g.net / topG, "var(--s2)")];
-      row.cls = "click" + (g.name === grp ? " sel" : ""); row.onclick = function () { P.grp = g.name === grp ? "" : g.name; P.all = false; render(); };
-      return row; }),
-    ["Total", n0(T.qty), usd0(T.net), T.net ? "100.0%" : NA, hasLY ? usd0(T.ln) : NA, chg(T.net, T.ln), ""]));
+  // items sit under their menu category (Calvin, Dec 19, 2026: "group the actual items under category... get right to the actual items")
+  const key = P.sort === "qty" ? "qty" : "net", rank = function (a, b) { return (b[key] - a[key]) || (b.net - a.net); }, TOPN = 10;
+  const shownG = groups.filter(function (g) { return !grp || g.name === grp; }).sort(rank), topG = shownG.length ? Math.abs(shownG[0][key]) || 1 : 1;
+  const pad = P.outlet ? [] : [""], nums = function (a, ratio, color) { return [n0(a.qty), usd0(a.net), share(a.net), a.qty ? usd(a.net / a.qty) : NA, hasLY ? usd0(a.ln) : NA, chg(a.net, a.ln), bar(ratio, color)]; };
+  const rows = [];
+  let nItems = 0, cut = false;
+  shownG.forEach(function (g) {
+    const L = items.filter(function (a) { return a.grp === g.name && (a.qty || a.net); }).sort(rank), open = !!grp || !P.shut[g.name], all = !!grp || P.all || !!P.more[g.name];
+    const top = [h("span", null, h("span", { class: "car", text: grp ? "" : open ? "▾" : "▸" }), g.name, h("span", { class: "dim", text: " · " + n0(L.length) + " item" + (L.length === 1 ? "" : "s") }))].concat(pad, nums(g, Math.abs(g[key]) / topG, "var(--ink2)"));
+    top.cls = grp ? "tot" : "tot click"; if (!grp) top.onclick = function () { P.shut[g.name] = !P.shut[g.name]; render(); };
+    rows.push(top); nItems += L.length;
+    if (!open) return;
+    const topI = L.length ? Math.abs(L[0][key]) || 1 : 1;
+    (all ? L : L.slice(0, TOPN)).forEach(function (a) { rows.push([h("span", { class: "i1", text: a.item })].concat(P.outlet ? [] : [a.where], nums(a, Math.abs(a[key]) / topI, "var(--s2)"))); });
+    if (!all && L.length > TOPN) {
+      cut = true;
+      const more = [h("span", { class: "i1 dim", text: "Show the other " + n0(L.length - TOPN) + " " + g.name.toLowerCase() + " items" })].concat(pad, ["", "", "", "", "", "", ""]);
+      more.cls = "click"; more.onclick = function () { P.more[g.name] = true; render(); }; rows.push(more);
+    }
+  });
+  const anyOpen = shownG.some(function (g) { return !P.shut[g.name]; });
+  const heads = [{ t: "Menu category and item", wrap: 1 }].concat(P.outlet ? [] : [{ t: "Outlet", hide: 1 }],
+    [{ t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "Share", n: 1, hide: 1 }, { t: "Avg price", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }, { t: "", b: 1, hide: 1 }]);
+  const itemSec = sec("Items sold by menu category", (grp || n0(shownG.length) + " categories") + " · " + n0(nItems) + " item" + (nItems === 1 ? "" : "s") + " · ranked by " + (key === "qty" ? "number sold" : "sales") + (cut ? " · top " + TOPN + " in each category" : ""), true,
+    rows.length ? table(heads, rows, ["Total"].concat(pad, [n0(F.qty), usd0(F.net), share(F.net), F.qty ? usd(F.net / F.qty) : NA, hasLY ? usd0(F.ln) : NA, chg(F.net, F.ln), ""]))
+      : h("div", { class: "empty", text: "No items sold in this period." }),
+    h("div", { class: "bfoot" },
+      h("span", { text: "Jonas POS net sales by item for the F&B areas (Sales by Item/Category with Taxes). Share is of " + (P.outlet || "all F&B") + " item sales. Menu categories group the Jonas sales categories; item names are the Jonas item descriptions. Click a category to close or open it." }),
+      h("span", { class: "noprint" },
+        grp ? null : h("button", { class: "btn", type: "button", text: anyOpen ? "Collapse all" : "Expand all", onclick: function () { P.shut = {}; if (anyOpen) shownG.forEach(function (g) { P.shut[g.name] = true; }); render(); } }), " ",
+        grp || !(cut || P.all || Object.keys(P.more).length) ? null : h("button", { class: "btn", type: "button", text: cut ? "Show every item" : "Show top " + TOPN + " in each category", onclick: function () { P.all = cut; P.more = {}; if (cut) P.shut = {}; render(); } }))));
   const pool = items.filter(function (a) { return !grp || a.grp === grp; });
   const mv = pool.map(function (a) { return { item: a.item, net: a.net, ln: a.ln, d: a.net - a.ln }; }).filter(function (a) { return Math.abs(a.d) >= 1; });
   const mvTable = function (L) { return table([{ t: "Item", wrap: 1 }, { t: "This period", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }],
     L.map(function (a) { return [a.item, usd0(a.net), usd0(a.ln), h("span", { class: a.d >= 0 ? "up" : "down", text: (a.d >= 0 ? "+" : "−") + usd0(Math.abs(a.d)) })]; })); };
   const ups = mv.filter(function (a) { return a.d > 0; }).sort(function (a, b) { return b.d - a.d; }).slice(0, 8), downs = mv.filter(function (a) { return a.d < 0; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 8);
-  const mvSec = !hasLY ? sec("Biggest changes from last year", "", false, h("div", { class: "empty", text: NA + ": no item sales on record for the same days last year." }))
-    : sec("Biggest changes from last year", grp || "All categories", false,
-        ups.length ? mvTable(ups) : h("div", { class: "empty", text: "No item is ahead of last year." }),
-        downs.length ? h("div", { style: "margin-top:10px" }, mvTable(downs)) : null);
-  const list = pool.filter(function (a) { return a.qty || a.net; }).sort(function (a, b) { return (P.sort === "qty" ? b.qty - a.qty : b.net - a.net) || b.net - a.net; });
-  const shown = P.all ? list : list.slice(0, 25), topI = shown.length ? Math.abs(shown[0][P.sort]) || 1 : 1;
-  const heads = [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Jonas category", hide: 1 }].concat(P.outlet ? [] : [{ t: "Outlet", hide: 1 }],
-    [{ t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "Share", n: 1, hide: 1 }, { t: "Avg price", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }, { t: "", b: 1, hide: 1 }]);
-  const itemSec = sec("Items sold", (grp || "All categories") + " · " + (shown.length < list.length ? "top " + shown.length + " of " + n0(list.length) : n0(list.length) + " item" + (list.length === 1 ? "" : "s")) + " by " + (P.sort === "qty" ? "number sold" : "sales"), true,
-    list.length ? table(heads, shown.map(function (a, i) {
-      return [h("span", { class: "rk", text: String(i + 1) }), a.item, PM_CAT[a.cat] || a.cat || "Not categorized"].concat(P.outlet ? [] : [a.where],
-        [n0(a.qty), usd0(a.net), share(a.net), a.qty ? usd(a.net / a.qty) : NA, hasLY ? usd0(a.ln) : NA, chg(a.net, a.ln), bar(Math.abs(a[P.sort]) / topI, "var(--s2)")]); }))
-      : h("div", { class: "empty", text: "No items sold in this period." }),
-    h("div", { class: "bfoot" },
-      h("span", { text: "Jonas POS net sales by item for the F&B areas (Sales by Item/Category with Taxes). Share is of " + (P.outlet || "all F&B") + " item sales. Menu categories group the Jonas sales categories; item names are the Jonas item descriptions." }),
-      list.length > 25 ? h("button", { class: "btn noprint", type: "button", text: P.all ? "Show top 25" : "Show all " + n0(list.length) + " items", onclick: function () { P.all = !P.all; render(); } }) : null));
+  const mvSecs = !hasLY ? [sec("Biggest changes from last year", "", true, h("div", { class: "empty", text: NA + ": no item sales on record for the same days last year." }))]
+    : [sec("Biggest gains from last year", grp || "All categories", false, ups.length ? mvTable(ups) : h("div", { class: "empty", text: "No item is ahead of last year." })),
+       sec("Biggest declines from last year", grp || "All categories", false, downs.length ? mvTable(downs) : h("div", { class: "empty", text: "No item is behind last year." }))];
   SEC_SCOPE = null;
-  return [head].concat(flags, [strip, h("div", { class: "grid" }, catSec, mvSec, itemSec)]);
+  return [head].concat(flags, [strip, h("div", { class: "grid" }, [itemSec].concat(mvSecs))]);
 }
 
 // ---------- history ----------
