@@ -235,7 +235,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18f";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18g";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -936,7 +936,7 @@ function venueForm(v) {
   if (!S.drafts[v]) startDraft(v);
   const d = S.drafts[v];
   const field = function (f, area) {
-    const input = h(area ? "textarea" : "input", { name: v + "-" + f[0], value: d[f[0]], maxlength: 4000, "aria-label": area ? f[1] : null, oninput: function (e) { d[f[0]] = e.target.value; setDirty(v, true); } });
+    const input = h(area ? "textarea" : "input", { name: v + "-" + f[0], value: d[f[0]], maxlength: 4000, "aria-label": area ? f[1] : null, placeholder: f[0] === "guestIssues" ? "e.g. A member (#1234) asked about\u2026 (no names)" : null, oninput: function (e) { d[f[0]] = e.target.value; setDirty(v, true); } });
     return area ? h("label", { class: "f" }, input) : h("label", { class: "f" }, f[1], input);
   };
   // Each section collapses (Calvin, Dec 18, 2026): open when it has something in it, closed when empty, unless the reader opened or closed it.
@@ -967,6 +967,9 @@ function venueForm(v) {
     bar.append(h("span", { class: "status bad", text: (st.conflict.savedBy || "Someone") + " saved these notes at " + (st.conflict.savedAt || "an unknown time") + ", after you opened them." }),
       h("button", { class: "btn", type: "button", text: "Load their version", onclick: function () { upsertNote(v, st.conflict); startDraft(v); render(); } }),
       h("button", { class: "btn", type: "button", text: "Save mine anyway", onclick: function () { saveNotes(v, true); } }));
+  } else if (st.nameHits && st.nameHits.length) {
+    bar.append(h("span", { class: "status bad", role: "status", text: "This looks like a member\u2019s name: " + st.nameHits.join(", ") + ". Please change it to \u201ca member\u201d or the member number, then save." }),
+      h("button", { class: "btn", type: "button", text: "Save as written", onclick: function () { st.namesOk = true; saveNotes(v, false); } }));
   } else bar.append(h("span", { class: "status" + (st.msg && st.msg.bad ? " bad" : ""), id: "savemsg-" + v, role: "status", text: st.msg ? st.msg.text : st.dirty ? "Unsaved changes" : "" }));
   form.append(bar);
   return form;
@@ -985,14 +988,14 @@ function viewNotes() {
 
   // Clubhouse
   const cm = venueMeta("ch");
-  const ch = grp("ch", "Clubhouse", cm[0], cm[1], "meta-ch", [h("div", { class: "empty", style: "padding:2px 0 0", text: "Saved notes appear on the flash report." }), venueForm("ch")]);
+  const ch = grp("ch", "Clubhouse", cm[0], cm[1], "meta-ch", [h("div", { class: "empty", style: "padding:2px 0 0", text: NAME_RULE }), venueForm("ch")]);
 
   // Beach House: notes typed here, plus the Beach Club end-of-day recap email when it has come in (read only)
   const bx = forDate("exceptions").filter(isBx), who = bx.length ? bx[0].who : "";
   const mailNote = bx.length ? "recap email from " + (who || "the Beach Club") + " (" + bx.length + (bx.length === 1 ? " note)" : " notes)") : "";
   const bm = venueMeta("bh", mailNote ? (vNote("bh", S.date) ? "plus the " : "") + mailNote : "");
   if (!vNote("bh", S.date) && mailNote && !S.vs.bh.dirty && !S.vs.bh.conflict) bm[0] = "No notes typed here · " + mailNote;
-  const bhBody = [bhReady() ? h("div", { class: "empty", style: "padding:2px 0 0", text: "Saved notes appear on the flash report." }) : null,
+  const bhBody = [bhReady() ? h("div", { class: "empty", style: "padding:2px 0 0", text: NAME_RULE }) : null,
     bhReady() ? venueForm("bh") : h("div", { class: "flag", style: "margin:4px 0 0", text: "Beach House notes can't be saved yet: the data service is being updated. Try again shortly." })];
   if (bx.length) bhBody.push(h("div", { class: "sh", style: "margin-top:18px" }, h("h2", { text: "From the Beach Club end-of-day recap email" }), h("span", { text: who ? "Sent by " + who : "" })),
     h("div", { class: "recap" }, bx.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); })));
@@ -1063,12 +1066,22 @@ function notesCal(noted) {
   draw();
   return box;
 }
+// No member names in notes (Calvin, Dec 18, 2026): the page is open to anyone with the link and goes out to the manager group.
+const NAME_RULE = "Saved notes appear on the flash report, which anyone with the link can open. Write \u201ca member\u201d or the member number, never a member\u2019s name.";
+const TITLE_NAME = /\b(Mr|Mrs|Ms|Miss|Dr)\b\.?\s+[A-Z][a-z]+/g;
+function nameHits(data) {
+  const out = [];
+  Object.keys(data).forEach(function (k) { if (k !== "savedBy") (String(data[k] || "").match(TITLE_NAME) || []).forEach(function (m) { if (out.indexOf(m) < 0) out.push(m); }); });
+  return out;
+}
 function upsertNote(v, row) { const k = VENUES[v].key; S.data[k] = all(k).filter(function (n) { return n.date !== row.date; }).concat([row]); lastLocal = Date.now(); }
 function saveNotes(v, force) {
   const V = VENUES[v], d = S.drafts[v], st = S.vs[v]; if (!d || st.saving) return;
   if (v === "bh" && !bhReady()) return;
   if (!d.savedBy.trim()) { st.msg = { bad: true, text: "Add your name before saving." }; render(); return; }
   const data = {}; V.head.concat(V.fields).forEach(function (f) { data[f[0]] = d[f[0]]; }); data.savedBy = d.savedBy.trim();
+  if (!st.namesOk) { const hits = nameHits(data); if (hits.length) { st.nameHits = hits; st.msg = null; render(); return; } }
+  st.nameHits = null; st.namesOk = false;
   const date = S.date;
   st.saving = true; st.msg = null; st.conflict = null; S.msg = null; render();
   const done = function (res) {
