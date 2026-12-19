@@ -109,6 +109,9 @@ h1 { font-size: 27px; line-height: 1.15; margin: 3px 0 4px; letter-spacing: -.01
 .kpis { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--ink); }
 .kbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px 0 0; font-size: 11.5px; color: var(--ink3); }
 .kbar .seg button { font-size: 11.5px; min-height: 26px; padding: 4px 10px; }
+.club { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; margin-top: 10px; padding: 9px 0 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--ink2); }
+.club .cv { font-size: 19px; font-weight: 750; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; }
+.club .clw { color: var(--ink3); }
 .kpi { padding: 13px 14px 14px 0; border-right: 1px solid var(--rule); margin-right: 14px; min-width: 0; }
 .kpi:last-child { border-right: 0; margin-right: 0; }
 .kpi .v { font-size: 25px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; margin-top: 3px; white-space: nowrap; }
@@ -242,7 +245,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-19a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-19b";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -481,12 +484,15 @@ function dayVals(iso) {  // one day's KPI inputs; null = not on record
     all("hourly").forEach(function (r) { if (NON_FB.indexOf(r.area) < 0) LYX.hc[r.date] = (LYX.hc[r.date] || 0) + num(r.covers); });
     all("areas").forEach(function (r) { if (r.area === "F&B day total") LYX.tot[r.date] = r; else if (r.area === "Labor day total") LYX.lab[r.date] = r; });
   }
-  const s = LYX.sm[iso], t = LYX.tot[iso], l = LYX.lab[iso], v = { sales: null, covers: null, pos: null, labor: null, core: null, fbLabor: null, fbHours: null, exc: null, flagged: null };
+  const s = LYX.sm[iso], t = LYX.tot[iso], l = LYX.lab[iso], v = { sales: null, covers: null, pos: null, club: null, labor: null, core: null, fbLabor: null, fbHours: null, exc: null, flagged: null };
+  // Whole club sales (Calvin, Dec 19, 2026): Jonas POS net sales for every area, golf and tennis included. Dashboard days use the
+  // Daily Summary's POS sales (all areas); days before the dashboard carry the day's total as "POS5329.83" on the F&B day total row,
+  // Chits column (Jonas export JNS31636, Jan 1, 2025 to Aug 19, 2026: the last-year figure the daily email compares with).
   if (s) {
-    if (salesState(s) !== "missing") { v.sales = num(s.fbSales); v.covers = blank(s.covers) ? null : num(s.covers); v.pos = iso in LYX.hc ? LYX.hc[iso] : (v.sales === 0 ? 0 : null); }
+    if (salesState(s) !== "missing") { v.sales = num(s.fbSales); v.covers = blank(s.covers) ? null : num(s.covers); v.pos = iso in LYX.hc ? LYX.hc[iso] : (v.sales === 0 ? 0 : null); v.club = blank(s.posSales) ? null : num(s.posSales); }
     v.labor = num(s.labor); v.core = LYX.core[iso] || 0; v.fbLabor = num(s.fbLabor); v.fbHours = num(s.fbLaborHours); v.exc = num(s.exceptions); v.flagged = num(s.flaggedHours);
   } else {
-    if (t) { v.sales = num(t.sales); v.covers = blank(t.items) ? null : num(t.items); v.pos = v.covers; }
+    if (t) { v.sales = num(t.sales); v.covers = blank(t.items) ? null : num(t.items); v.pos = v.covers; const m = /(?:^|;)POS(-?[\d.]+)(?=;|$)/.exec(String(t.chits === undefined || t.chits === null ? "" : t.chits)); v.club = m ? Number(m[1]) : null; }
     if (l) { v.core = num(l.sales); v.fbLabor = num(l.items); v.fbHours = num(l.chits); }
   }
   return v;
@@ -515,8 +521,8 @@ function periodKpis(p) {  // totals for the period and for the same days last ye
   const ratio = function (k, a1, b1, a2, b2) { const x = K[k] || (K[k] = { cn: 0, cd: 0, pn: 0, pd: 0, ln: 0, ld: 0 }); if (a1 === null || b1 === null) return; x.cn += a1; x.cd += b1; if (a2 !== null && b2 !== null) { x.pn += a1; x.pd += b1; x.ln += a2; x.ld += b2; } };
   days.forEach(function (d) {
     const c = dayVals(d), l = dayVals(lyDate(d));
-    add("sales", c.sales, l.sales); add("covers", c.covers, null); add("pos", c.pos, l.pos); add("labor", c.labor, null); add("core", c.core, l.core); add("exc", c.exc, null); add("flagged", c.flagged, null);
-    ratio("check", c.sales, c.covers, null, null); ratio("pcheck", c.sales, c.pos, l.sales, l.pos); ratio("lpct", c.fbLabor, c.sales, l.fbLabor, l.sales); ratio("splh", c.sales, c.fbHours, l.sales, l.fbHours);
+    add("sales", c.sales, l.sales); add("covers", c.covers, null); add("pos", c.pos, l.pos); add("labor", c.labor, null); add("core", c.core, l.core); add("exc", c.exc, null); add("flagged", c.flagged, null); add("club", c.club, l.club);
+    ratio("check", c.sales, c.covers, null, null); ratio("pcheck", c.sales, c.pos, l.sales, l.pos); ratio("lpct", c.fbLabor, c.sales, l.fbLabor, l.sales); ratio("splh", c.sales, c.fbHours, l.sales, l.fbHours); ratio("cshare", c.sales, c.club, l.sales, l.club);
   });
   K.days = days; K.from = days[0]; K.lyFrom = lyDate(days[0]); K.lyTo = lyDate(days[days.length - 1]);
   return K;
@@ -571,7 +577,15 @@ function kpis(sm) {
   const span = function (a, b) { return a === b ? yearDate(a) : yearDate(a).replace(/, \d{4}$/, "") + " – " + yearDate(b); };
   const bar = h("div", { class: "kbar" }, h("span", { text: (day ? "Day" : PERIODS.filter(function (x) { return x[0] === p; })[0][1] + ", " + span(K.from, S.date)) + ", compared with the same " + (day ? "day" : "days") + " last year (" + span(K.lyFrom, K.lyTo) + ", weekday to weekday). Covers are compared on Jonas POS counts." +
     (day ? "" : " Revenue, covers, labor and top items below follow the period; the budget tables are month to date; hourly, Open in Jonas, notes, staff and exceptions show the selected day.") }));
-  return [bar, strip];
+  // whole club (Calvin, Dec 19, 2026): every POS area, golf and tennis included, beside the F&B figures below
+  const CL = K.club || { n: 0 }, CS = K.cshare || { cd: 0 };
+  const clubVs = !CL.n ? h("span", { class: "clw", text: day ? "No POS total for this day yet" : "No POS totals for this period yet" })
+    : !CL.np ? h("span", { class: "clw", text: "Last year: not on record" })
+    : CL.ly <= 0 ? h("span", { class: "clw", text: lyWhen + ": closed ($0)" })
+    : [deltaInv(CL.pc, CL.ly, "vs last year") || h("span", { text: "In line with last year" }), h("span", { class: "clw", text: lyWhen + ": " + usd0(CL.ly) + part(CL) })];
+  const club = h("div", { class: "club" }, h("span", { class: "lab", text: "Whole club sales · all areas" }), h("span", { class: "cv", text: CL.n ? usd0(CL.cur) : NA }), clubVs,
+    CS.cd > 0 ? h("span", { text: "F&B " + usd0(CS.cn) + " (" + pct(CS.cn / CS.cd * 100) + ") · golf, tennis & other " + usd0(CS.cd - CS.cn) }) : null);
+  return [bar, club, strip];
 }
 function revenueSec(sm) {
   const P = pInfo();
@@ -659,9 +673,9 @@ function hourSec() {
     tip: live.filter(function (s) { return num(r.staff[s]) > 0; }).map(function (s) { return [s, n1(r.staff[s]) + " h", COLORS[SERIES.indexOf(s)]]; }).concat([["Total", n1(r.hours) + " h"]]) }; }),
     { label: "Labor hours on the clock by hour and department", fmt: n0, height: 140 });
   const s = sec(d[0].hasSales ? "Sales and staffing by hour" : "Staffing by hour", "Labor hours on the clock", false);
-  if (d[0].hasSales) s.append(h("div", { class: "cl", text: "F&B sales" }), columns(d.map(function (r) { return { title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1), parts: [{ v: r.sales, c: "var(--ink2)" }], tip: [["F&B sales", usd0(r.sales)], ["Covers", n0(r.covers)]] }; }),
-    { label: "Food and beverage sales by hour", fmt: usd0, height: 90 }), h("div", { class: "cl", text: "Labor hours" }));
-  if (!d[0].hasSales && st !== "zero") s.append(h("div", { class: "cl", text: "F&B sales by hour: " + NA + " (no hourly sales report received for this day" + (forDate("exceptions").some(isOpen) ? "; shifts or chits still open in Jonas, see Open in Jonas)" : ")") }), h("div", { class: "cl", text: "Labor hours" }));
+  if (d[0].hasSales) s.append(h("div", { class: "clw", text: "F&B sales" }), columns(d.map(function (r) { return { title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1), parts: [{ v: r.sales, c: "var(--ink2)" }], tip: [["F&B sales", usd0(r.sales)], ["Covers", n0(r.covers)]] }; }),
+    { label: "Food and beverage sales by hour", fmt: usd0, height: 90 }), h("div", { class: "clw", text: "Labor hours" }));
+  if (!d[0].hasSales && st !== "zero") s.append(h("div", { class: "clw", text: "F&B sales by hour: " + NA + " (no hourly sales report received for this day" + (forDate("exceptions").some(isOpen) ? "; shifts or chits still open in Jonas, see Open in Jonas)" : ")") }), h("div", { class: "clw", text: "Labor hours" }));
   s.append(staffing, legend(live, live.map(function (x) { return COLORS[SERIES.indexOf(x)]; })));
   return s;
 }
@@ -919,6 +933,8 @@ const LINE_CAT = { F: "Food", S: "Soft beverages", L: "Liquor", B: "Beer", W: "W
 const H_AREAS = [["", "All F&B"], ["Dining Room", "Dining Room"], ["Banquets & Events", "Banquets & Events"], ["Beach Club", "Beach Club"], ["Tern (19th Hole)", "Tern (19th Hole)"],
   ["Window & Bev Cart", "Window & Bev Cart"], ["Butcher to Go", "Butcher to Go"], ["Wine by the Case", "Wine by the Case"], ["Kids Camp", "Kids Camp"], ["Misc revenue", "Banquet fees and other"]];
 const H_TYPES = [["", "All types"], ["food", "Food"], ["bev", "Beverage (all)"], ["Soft beverages", "Soft beverages"], ["Liquor", "Liquor"], ["Beer", "Beer"], ["Wine", "Wine"], ["Banquet fees", "Banquet fees"], ["other", "Other"]];
+const H_CLUB = [["@club", "Whole club (all areas)"], ["@nonfb", "Golf, tennis & other (not F&B)"]];   // Calvin, Dec 19, 2026: total club sales as an option
+const isClub = function (a) { return a === "@club" || a === "@nonfb"; };
 let HL = null;
 function dayLines(iso) {   // {"Dept|Category": sales} for one day, or null when the day has no line detail
   if (!HL || HL.data !== S.data) {
@@ -951,7 +967,9 @@ function lineMatch(k, area, type) {
   if (type === "other") return c === "Other" || c === "Kids Camp";
   return c === type;
 }
-function salesOn(iso, F) {   // F&B sales for a day under the area and type picked; null = not on record
+function salesOn(iso, F) {   // F&B sales for a day under the area and type picked (or the whole club); null = not on record
+  if (F.area === "@club") return dayVals(iso).club;
+  if (F.area === "@nonfb") { const v = dayVals(iso); return v.club === null || v.sales === null ? null : Math.round((v.club - v.sales) * 100) / 100; }
   const all_ = dayVals(iso).sales;
   if (!F.area && !F.type) return all_;
   const L = dayLines(iso);
@@ -1009,7 +1027,7 @@ function coversOn(iso, area) {   // Jonas POS covers for a day, all F&B or one b
 function histDay(iso, F) {
   const c = dayVals(iso), ly = lyDate(iso), l = dayVals(ly), on = hasData(iso), sm = on ? (LYX.sm[iso] || {}) : {};
   const A = { area: F.area, type: "" };
-  return { date: iso, ly: ly, s: salesOn(iso, F), sl: salesOn(ly, F), fb: c.sales, fbl: l.sales, part: on && salesState(sm) === "partial",
+  return { date: iso, ly: ly, s: salesOn(iso, F), sl: salesOn(ly, F), fb: c.sales, fbl: l.sales, club: c.club, clubl: l.club, part: on && salesState(sm) === "partial",
     cv: coversOn(iso, F.area), cvl: coversOn(ly, F.area), cs: salesOn(iso, A), csl: salesOn(ly, A), rc: on && !blank(sm.covers) ? num(sm.covers) : (on ? null : c.covers),
     core: on ? c.core : null, corel: l.core, fbLabor: on ? c.fbLabor : null, fbLaborL: l.fbLabor, hrs: on ? c.fbHours : null, hrsl: l.fbHours,
     labor: on ? c.labor : null, exc: c.exc };
@@ -1050,19 +1068,27 @@ function viewHistory() {
   const periods = histPeriods(), latest = histLatest(), M = S.hm || "sales";
   let hp = S.hp || (S.date || latest).slice(0, 7); if (!periods.some(function (x) { return x[0] === hp; })) hp = periods.length ? periods[0][0] : (S.date || latest).slice(0, 7);
   // covers are by business area only; labor is by department, so both pickers step aside for labor
-  const F = { area: M === "labor" ? "" : (S.ha || ""), type: M === "sales" ? (S.ht || "") : "" }, filtered = !!(F.area || F.type), year = hp.charAt(0) === "y";
-  const areaName = (H_AREAS.filter(function (x) { return x[0] === F.area; })[0] || H_AREAS[0])[1], typeName = (H_TYPES.filter(function (x) { return x[0] === F.type; })[0] || H_TYPES[0])[1];
+  // the whole-club options are sales only: covers are F&B, and labor is by department
+  const ha = M === "labor" || (M === "covers" && isClub(S.ha)) ? "" : (S.ha || ""), CLUB = M === "sales" && isClub(ha) ? ha : "";
+  const F = { area: ha, type: M === "sales" && !CLUB ? (S.ht || "") : "" }, filtered = !!(F.area || F.type), year = hp.charAt(0) === "y";
+  const areaName = (H_CLUB.concat(H_AREAS).filter(function (x) { return x[0] === F.area; })[0] || H_AREAS[0])[1], typeName = (H_TYPES.filter(function (x) { return x[0] === F.type; })[0] || H_TYPES[0])[1];
   const what = filtered ? [F.area ? areaName : "All F&B", F.type ? typeName : ""].filter(Boolean).join(" · ") : "All F&B";
+  const short = CLUB === "@club" ? "Whole club" : CLUB === "@nonfb" ? "Golf, tennis & other" : what;
+  const shareLab = CLUB === "@club" ? "F&B share of club sales" : CLUB === "@nonfb" ? "Share of club sales" : "Share of F&B sales";
   const daysIn = function (ym) { const out = [], n = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(); for (let d = 1; d <= n; d++) { const iso = ym + "-" + String(d).padStart(2, "0"); if (iso <= latest) out.push(iso); } return out; };
   const months = year ? (function () { const out = []; for (let m = hp.slice(1) + "-01"; m <= hp.slice(1) + "-12" && m <= latest.slice(0, 7); m = ymShift(m, 1)) out.push(m); return out; })() : [hp];
   const groups = months.map(function (m) { return { m: m, rows: daysIn(m).map(function (d) { return histDay(d, F); }) }; });
   const allRows = [].concat.apply([], groups.map(function (g) { return g.rows; }));
-  const pick = function (label, value, opts, set, off, why) { return h("label", { title: off ? why : null }, label, h("select", { "aria-label": label, disabled: !!off, onchange: function (e) { set(e.target.value); render(); } }, opts.map(function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); }))); };
+  const pick = function (label, value, opts, set, off, why) {
+    const opt = function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); };
+    return h("label", { title: off ? why : null }, label, h("select", { "aria-label": label, disabled: !!off, onchange: function (e) { set(e.target.value); render(); } },
+      opts.map(function (x) { return x.g ? h("optgroup", { label: x.g }, x.o.map(opt)) : opt(x); })));
+  };
   const seg = h("label", null, "Show", h("div", { class: "seg" }, H_MEASURES.map(function (x) { return h("button", { type: "button", "aria-pressed": String(M === x[0]), text: x[1], onclick: function () { S.hm = x[0]; render(); } }); })));
   const pickers = h("div", { class: "hpick noprint" }, seg,
     pick("Period", hp, periods, function (v) { S.hp = v; }),
-    pick("Business area", M === "labor" ? "" : (S.ha || ""), H_AREAS, function (v) { S.ha = v; }, M === "labor", "Labor is by department, so it is shown for all F&B"),
-    pick("Type", M === "sales" ? (S.ht || "") : "", H_TYPES, function (v) { S.ht = v; }, M !== "sales", M === "covers" ? "Covers are not split by food and beverage" : "Labor is by department, so it is shown for all F&B"));
+    pick("Business area", ha, M === "sales" ? [{ g: "Food & beverage", o: H_AREAS }, { g: "Whole club", o: H_CLUB }] : H_AREAS, function (v) { S.ha = v; }, M === "labor", "Labor is by department, so it is shown for all F&B"),
+    pick("Type", F.type, H_TYPES, function (v) { S.ht = v; }, M !== "sales" || !!CLUB, CLUB ? "Type is for food and beverage sales" : M === "covers" ? "Covers are not split by food and beverage" : "Labor is by department, so it is shown for all F&B"));
   const mName = { sales: "Sales", covers: "Covers", labor: "Labor" }[M];
   const title = year ? hp.slice(1) + (hp.slice(1) === latest.slice(0, 4) ? " year to date" : "") : monthName(hp);
   const span = allRows.length ? shortDate(allRows[0].date) + " – " + shortDate(allRows[allRows.length - 1].date) + ", " + allRows[allRows.length - 1].date.slice(0, 4) : "";
@@ -1074,7 +1100,9 @@ function viewHistory() {
   // the measures, for any set of days
   const G = {
     sales: function (R) { return pairSum(R, function (r) { return r.s; }, function (r) { return r.sl; }); },
-    share: function (R) { return pairRatio(R, function (r) { return r.s; }, function (r) { return r.fb; }, function (r) { return r.sl; }, function (r) { return r.fbl; }, 100); },
+    share: function (R) { return CLUB === "@club" ? pairRatio(R, function (r) { return r.fb; }, function (r) { return r.s; }, function (r) { return r.fbl; }, function (r) { return r.sl; }, 100)
+      : CLUB === "@nonfb" ? pairRatio(R, function (r) { return r.s; }, function (r) { return r.club; }, function (r) { return r.sl; }, function (r) { return r.clubl; }, 100)
+      : pairRatio(R, function (r) { return r.s; }, function (r) { return r.fb; }, function (r) { return r.sl; }, function (r) { return r.fbl; }, 100); },
     covers: function (R) { return pairSum(R, function (r) { return r.cv; }, function (r) { return r.cvl; }); },
     check: function (R) { return pairRatio(R, function (r) { return r.cv ? r.cs : null; }, function (r) { return r.cv; }, function (r) { return r.cvl ? r.csl : null; }, function (r) { return r.cvl; }); },
     reported: function (R) { return pairSum(R, function (r) { return r.rc; }, function () { return null; }); },
@@ -1099,8 +1127,8 @@ function viewHistory() {
   const T = {}; Object.keys(G).forEach(function (key) { T[key] = G[key](allRows); });
   let strip;
   if (M === "sales") {
-    strip = filtered ? h("div", { class: "kpis k3" }, k(what + " sales", T.sales.n ? usd0(T.sales.cur) : NA, vs(T.sales, usd0)),
-        k("Share of F&B sales", T.share.cur === null ? NA : pct(T.share.cur), T.share.ly === null ? "No last-year figure to compare" : [deltaPts(T.share.cur, T.share.ly), h("div", { text: "Last year: " + pct(T.share.ly) })]),
+    strip = filtered ? h("div", { class: "kpis k3" }, k(short + " sales", T.sales.n ? usd0(T.sales.cur) : NA, vs(T.sales, usd0)),
+        k(shareLab, T.share.cur === null ? NA : pct(T.share.cur), T.share.ly === null ? "No last-year figure to compare" : [deltaPts(T.share.cur, T.share.ly), h("div", { text: "Last year: " + pct(T.share.ly) })]),
         k("Difference", T.sales.np ? (T.sales.pc - T.sales.ly < 0 ? "−" : "+") + usd0(Math.abs(T.sales.pc - T.sales.ly)) : NA, "vs the same days last year"))
       : h("div", { class: "kpis k4" }, k("F&B sales", T.sales.n ? usd0(T.sales.cur) : NA, vs(T.sales, usd0)),
         k("Difference", T.sales.np ? (T.sales.pc - T.sales.ly < 0 ? "−" : "+") + usd0(Math.abs(T.sales.pc - T.sales.ly)) : NA, "vs the same days last year"),
@@ -1122,7 +1150,7 @@ function viewHistory() {
   const main = M === "sales" ? G.sales : M === "covers" ? G.covers : G.core, fmt = M === "covers" ? n0 : usd0;
   const unitRows = year ? groups.map(function (g) { return { label: asDate(g.m + "-01").toLocaleDateString("en-US", { month: "short" }), title: monthName(g.m), R: g.rows, sel: false, go: function () { S.hp = g.m; render(); } }; })
     : allRows.map(function (r) { return { label: String(asDate(r.date).getDate()), title: shortDate(r.date) + " · last year " + shortDate(r.ly), R: [r], sel: r.date === S.date, go: hasData(r.date) ? function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); } : null }; });
-  const chartName = M === "sales" ? (filtered ? what : "F&B") + " sales" : M === "covers" ? (F.area ? what + " covers" : "Covers") : "Labor cost (kitchen, servers, clubhouse, beach)";
+  const chartName = M === "sales" ? (filtered ? short : "F&B") + " sales" : M === "covers" ? (F.area ? what + " covers" : "Covers") : "Labor cost (kitchen, servers, clubhouse, beach)";
   const chart = columns(unitRows.map(function (u) { const a = main(u.R), v = a.n ? a.cur : null;
       return { label: u.label, title: u.title, parts: [{ v: num(v), c: u.sel ? "var(--accent)" : "var(--mute)" }], ly: a.show,
         tip: [["This year", v === null ? NA : fmt(v)], ["Same days last year", a.show === null ? NA : fmt(a.show)]], onclick: u.go }; }),
@@ -1149,7 +1177,7 @@ function viewHistory() {
       g.lpct.cur !== null && g.lpct.show !== null ? chgPts(g.lpct.cur, g.lpct.show, true) : NA, cur(g.hrs, n1), g.hrs.show === null ? NA : n1(g.hrs.show), curR(g.splh, usd), g.splh.show === null ? NA : usd(g.splh.show),
       cur(g.exc, n0)];
   };
-  if (M === "sales") heads = [{ t: year ? "Month" : "Day" }, { t: filtered ? "Sales" : "F&B sales", n: 1 }, { t: "Last year", n: 1 }, { t: "Difference", n: 1, hide: 1 }, { t: "Change", n: 1 }].concat(filtered ? [{ t: "Share of F&B", n: 1 }, { t: "Last year share", n: 1, hide: 1 }] : []);
+  if (M === "sales") heads = [{ t: year ? "Month" : "Day" }, { t: filtered ? "Sales" : "F&B sales", n: 1 }, { t: "Last year", n: 1 }, { t: "Difference", n: 1, hide: 1 }, { t: "Change", n: 1 }].concat(filtered ? [{ t: CLUB === "@club" ? "F&B share" : CLUB ? "Share of club" : "Share of F&B", n: 1 }, { t: "Last year share", n: 1, hide: 1 }] : []);
   else if (M === "covers") heads = [{ t: year ? "Month" : "Day" }, { t: "Covers", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "Avg check", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1, hide: 1 }];
   else heads = [{ t: year ? "Month" : "Day" }, { t: "Labor cost", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "F&B labor %", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1, hide: 1 },
     { t: "F&B hours", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Sales / labor hr", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }];
@@ -1158,7 +1186,8 @@ function viewHistory() {
   const foot = line(year ? "Year" : "Month", allRows, false);
   const skip = main(allRows).skip;
   const note = (year ? months.length + " month" + (months.length === 1 ? "" : "s") : allRows.length + " day" + (allRows.length === 1 ? "" : "s")) + " · last year is the same weekday, 364 days back" + (skip ? " · " + skip + " day" + (skip === 1 ? "" : "s") + " not on record in both years left out of the change" : "");
-  const basis = M === "sales" ? (filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years." : "F&B sales are Jonas net sales, the same basis both years.")
+  const basis = M === "sales" ? (CLUB ? "Whole club sales are Jonas POS net sales for every area (golf, tennis, food and beverage and the rest): the flash's POS sales (all areas) from Aug 20, 2026, and Jonas export JNS31636 before that, the same total the daily email compares with." + (CLUB === "@nonfb" ? " Golf, tennis & other is that total less F&B sales." : " F&B share is F&B sales as a part of it.")
+    : filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years." : "F&B sales are Jonas net sales, the same basis both years.")
     : M === "covers" ? "Covers are Jonas POS counts (Net Sales by Hour) both years, the basis the flash report compares on; avg check is sales ÷ those covers." + (F.area ? " Wine by the Case and banquet fees carry no covers." : " Since Dec 19, 2026 the flash itself uses these Jonas counts too (a manager count only for a day Jonas has none).")
     : "Labor cost is the kitchen, servers, clubhouse and beach, as on the flash report: BambooHR from Aug 20, 2026; Paycor 2025 timecards plus salaried pay for last year (Aug 21, 2025 on). F&B labor % and hours are kitchen and servers. Exceptions are this year's punch exceptions.";
   return [head, strip,
