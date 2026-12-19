@@ -250,7 +250,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-19c";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-19d";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -310,11 +310,11 @@ const BH_FIELDS = [["ocRecap", "Ocean Club recap"], ["ssRecap", "Surf Side recap
   ["preshift", "Preshift topics"], ["repairs", "Repair & maintenance issues"], ["shoutOut", "Shout out"], ["hoh", "View from the HOH"], ["tomorrow", "Tomorrow: reservations and events"]];
 const VENUES = { ch: { title: "Clubhouse", key: "notes", venue: "", head: HEAD_FIELDS, fields: NOTE_FIELDS },
                  bh: { title: "Beach House", key: "bhnotes", venue: "bh", head: BH_HEAD, fields: BH_FIELDS } };
-const TABS = [["report", "Flash report"], ["hours", "By hour"], ["history", "History"], ["notes", "Manager notes"]];
+const TABS = [["report", "Flash report"], ["hours", "By hour"], ["pmix", "Product mix"], ["history", "History"], ["notes", "Manager notes"]];
 const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
 function blankVS() { return { dirty: false, saving: false, conflict: null, msg: null }; }
 const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, drafts: { ch: null, bh: null }, vs: { ch: blankVS(), bh: blankVS() },
-  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, sub: {}, cal: { open: false, month: null } };
+  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, sub: {}, cal: { open: false, month: null }, pm: { outlet: "", grp: "", sort: "net", all: false } };
 
 function all(key) { return (S.data && S.data[key]) || []; }
 function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
@@ -965,6 +965,144 @@ function viewHours() {
     d.length ? table(heads, rows, foot) : h("div", { class: "empty", text: NA + ": no hourly detail loaded for this day." })), hourSec(), openSec())]);
 }
 
+// ---------- product mix (Calvin, Dec 19, 2026: "Tab on dashboard") ----------
+// Jonas net sales by item for the F&B areas (Sales by Item/Category with Taxes), kept day by day in the Sheet tab "Item Sales".
+// The Apps Script (getPmix) totals the period chosen in the top bar and the same weekdays last year, one line per POS area and item;
+// the page groups them by outlet and menu category. Item names are the Jonas item descriptions.
+const PM_OUT = { 8: "Clubhouse", 9: "Clubhouse", 25: "Clubhouse", 26: "Clubhouse", 2: "Clubhouse", 10: "Beach Club", 4: "Tern", 5: "Bev Cart", 24: "Bev Cart", 1: "Food Truck", 22: "Food Truck",
+  11: "Events and banquets", 12: "Events and banquets", 17: "Events and banquets", 18: "Events and banquets", 28: "Events and banquets", 29: "Events and banquets", 30: "Events and banquets",
+  31: "Butcher to Go", 32: "Kids Camp" };
+const PM_OUTLETS = ["Clubhouse", "Beach Club", "Tern", "Bev Cart", "Events and banquets", "Butcher to Go", "Food Truck", "Kids Camp", "Other F&B"];
+const PM_GROUPS = ["Appetizers", "Soups", "Salads", "Entrees", "Specials", "Sides", "Desserts", "Buffet", "Butcher to Go", "Soft beverages", "Beer", "Liquor", "Mixed drinks",
+  "Wine by the glass", "Wine by the bottle", "Wine by the case", "Banquet and event food", "Banquet beverages", "Banquet and event fees", "Kids camp", "Other"];
+// Jonas sales category names (System Setup > Sales Categories) for the codes rung in F&B areas
+const PM_CAT = { "100APB": "Appetizers Hot/Cold", "100APH": "Appetizers Hot", "100APN": "Appetizers No Print", "200SPB": "Soups Hot/Cold", "210SLB": "Salad Hot/Cold", "300SLN": "Special No Print", "3126BN": "Butcher Shop Food (NonTaxable)", "3126BT": "Butcher Shop Food (Taxable)", "600ENB": "Entrees Hot/Cold", "600ENH": "Entrees Hot", "600ENN": "Entrees NP", "800SDB": "Sides Hot/Cold", "800SDH": "Sides Hot", "800SDN": "Sides No Print", "850DSB": "Desserts Hot/Cold", "850DSN": "Desserts No Print", "900BVB": "Beverages Bar Print", "900BVN": "Beverages No Print", "900BWN": "Bottled Water No Print", "900COF": "Coffees and Teas", "A10BRD": "Beer Domestic", "A10BRI": "Beer Import", "A11BRB": "Bourbon", "A13COR": "Cordials", "A14GIN": "Gin", "A15RUM": "Rum", "A16SCT": "Scotch", "A17TEQ": "Tequila", "A18VDK": "Vodka", "A19WHK": "Whiskey", "A20BRA": "BRANDY", "A30MXD": "Mixed Drinks", "A39COF": "Coffee Drinks", "A40WNG": "Wine Glass", "A50WWB": "White Wine Btl", "A60RWB": "Red Wine Btl", "A70WBC": "Wines By the Case", "BQBEVN": "Banquet Bev No Print", "BQBRDN": "Banquet Beer Domestic NP", "BQBRIN": "Banquet Beer Import NP", "BQF&D": "Flowers & Decorations", "BQFODB": "Banquet Food Hot/Cold", "BQFODN": "Banquet Food No Print", "BQKCRF": "Banquet Kids Craft", "BQLIQN": "Banquet Liquor", "BQWBN": "Banquet Wine Btl No Print", "BQWGN": "Banquet Wine Glass", "BQZENT": "Banquet Entertainment", "BQZLAB": "Banquet Labor-NT", "BQZLBT": "Banquet Labor-Taxed", "BQZMIS": "Banquet Misc Fees", "BQZRE1": "Banquet In House Rentals", "BQZREO": "Banquet Outside Rentals", "EFOODB": "Event Food Hot/Cold", "EFOODN": "Event Food No Print", "EVKIDS": "KIDS KAMP", "HCGF": "Guest Fee", "VEUVE": "VEUVE BY THE GLASS", "Z50": "Misc Soft Goods" };
+function pmGroup(c) {   // menu category for a Jonas sales category code
+  c = String(c || "");
+  if (c === "A70WBC") return "Wine by the case";
+  if (c === "A40WNG" || c === "VEUVE" || c === "300CAR") return "Wine by the glass";
+  if (c === "A50WWB" || c === "A60RWB") return "Wine by the bottle";
+  if (c === "A30MXD" || c === "A39COF") return "Mixed drinks";
+  if (/^A10/.test(c)) return "Beer";
+  if (/^A[12]\d/.test(c)) return "Liquor";
+  if (/^100/.test(c)) return "Appetizers";
+  if (/^200/.test(c)) return "Soups";
+  if (/^210/.test(c)) return "Salads";
+  if (/^300/.test(c)) return "Specials";
+  if (/^3126/.test(c)) return "Butcher to Go";
+  if (/^500/.test(c)) return "Buffet";
+  if (/^600/.test(c)) return "Entrees";
+  if (/^850/.test(c)) return "Desserts";
+  if (/^800/.test(c)) return "Sides";
+  if (/^900/.test(c)) return "Soft beverages";
+  if (/^(BQFOD|EFOOD|EVFOOD)/.test(c)) return "Banquet and event food";
+  if (/^(BQBEV|BQBR|BQLIQ|BQW|BQCORK|EVBEER|EVLIQ|EVWINE)/.test(c)) return "Banquet beverages";
+  if (/^(KK|SC|EVKIDS)/.test(c)) return "Kids camp";
+  if (/^(BQ|EV)/.test(c)) return "Banquet and event fees";
+  return "Other";
+}
+const PMC = {};   // answers by period, kept for 30 minutes
+function pmRange() { const days = periodDays(S.period || "day"); return { from: days[0], to: S.date, pf: lyDate(days[0]), pt: lyDate(S.date) }; }
+function pmLoad(R) {
+  const key = R.from + "|" + R.to, now = Date.now();
+  let slot = PMC[key];
+  if (slot && (slot.wait || now - slot.at < 30 * 60000)) return slot;
+  slot = PMC[key] = { wait: true, at: now };
+  if (S.demo || !FLASH_API) { slot.wait = false; slot.err = "Item sales are not part of the preview copy."; return slot; }
+  const done = function () { slot.wait = false; if (S.tab === "pmix") render(); };
+  flashPost("getPmix", { from: R.from, to: R.to, pyFrom: R.pf, pyTo: R.pt }).then(function (d) { slot.data = d; done(); }, function (e) { slot.err = String((e && e.message) || e); done(); });
+  return slot;
+}
+function viewPmix() {
+  const P = S.pm, R = pmRange(), p = S.period || "day", slot = pmLoad(R), D = slot.data;
+  const span = function (a, b) { return a === b ? yearDate(a) : shortDate(a) + " – " + shortDate(b) + ", " + b.slice(0, 4); };
+  const pLab = { day: "Day", week: "Week to date", mtd: "Month to date", ytd: "Year to date" }[p];
+  const outOf = function (r) { return PM_OUT[r[0]] || "Other F&B"; };
+  const pick = function (label, value, opts, set) {
+    return h("label", null, label, h("select", { "aria-label": label, onchange: function (e) { set(e.target.value); P.all = false; render(); } },
+      opts.map(function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); })));
+  };
+  // one line per item: a code rung in more than one POS area of the outlet is one item
+  const by = {};
+  (D ? D.rows : []).forEach(function (r) {
+    if (P.outlet && outOf(r) !== P.outlet) return;
+    const a = by[r[1]] || (by[r[1]] = { item: r[2] || "No description", cat: r[3], grp: pmGroup(r[3]), qty: 0, net: 0, lq: 0, ln: 0, out: {} });
+    a.qty += num(r[4]); a.net += num(r[5]); a.lq += num(r[7]); a.ln += num(r[8]);
+    a.out[outOf(r)] = (a.out[outOf(r)] || 0) + num(r[5]) + num(r[8]) / 1000;
+  });
+  const items = Object.keys(by).map(function (k) { const a = by[k]; a.where = Object.keys(a.out).sort(function (x, y) { return a.out[y] - a.out[x]; })[0]; return a; });
+  const tot = function (L) { return L.reduce(function (t, a) { t.qty += a.qty; t.net += a.net; t.lq += a.lq; t.ln += a.ln; if (a.qty || a.net) t.n++; if (a.lq || a.ln) t.pn++; return t; }, { qty: 0, net: 0, lq: 0, ln: 0, n: 0, pn: 0 }); };
+  const T = tot(items);
+  const groups = PM_GROUPS.map(function (g) { const t = tot(items.filter(function (a) { return a.grp === g; })); t.name = g; return t; }).filter(function (g) { return g.n || g.pn; })
+    .sort(function (a, b) { return b.net - a.net; });
+  const grp = groups.some(function (g) { return g.name === P.grp; }) ? P.grp : "";
+  const live = D ? PM_OUTLETS.filter(function (o) { return o === P.outlet || D.rows.some(function (r) { return outOf(r) === o; }); }) : PM_OUTLETS.filter(function (o) { return o !== "Other F&B" || o === P.outlet; });
+  const head = h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Product mix" }), h("h1", { text: (P.outlet || "All F&B") + " · " + pLab }),
+      h("div", { class: "sub", text: span(R.from, R.to) + " compared with " + span(R.pf, R.pt) + " (same weekdays last year)" })),
+    h("div", { class: "hpick noprint" },
+      pick("Outlet", P.outlet, [["", "All F&B"]].concat(live.map(function (o) { return [o, o]; })), function (v) { P.outlet = v; }),
+      pick("Menu category", grp, [["", "All categories"]].concat(groups.map(function (g) { return [g.name, g.name]; })), function (v) { P.grp = v; }),
+      h("label", null, "Rank by", h("div", { class: "seg" }, [["net", "Sales"], ["qty", "Number sold"]].map(function (x) {
+        return h("button", { type: "button", "aria-pressed": String(P.sort === x[0]), text: x[1], onclick: function () { P.sort = x[0]; render(); } }); })))));
+  if (slot.wait) return [head, h("div", { class: "empty", text: "Loading item sales…" })];
+  if (slot.err) return [head, h("div", { class: "flag" }, h("strong", { text: "Product mix " + NA }),
+      /unknown action/.test(slot.err) ? "The data service does not answer product mix requests yet. It needs its new Apps Script version." : "Item sales could not be loaded (" + slot.err + ")."),
+    h("p", null, h("button", { class: "btn", type: "button", text: "Try again", onclick: function () { delete PMC[R.from + "|" + R.to]; render(); } }))];
+  if (!D.last) return [head, h("div", { class: "empty", text: NA + ": no item sales have been loaded to the Sheet yet." })];
+  const flags = [];
+  if (R.to > D.last) flags.push(h("div", { class: "flag" }, h("strong", { text: "Item sales through " + shortDate(D.last) }),
+    R.from > D.last ? "No item sales have been loaded for this period yet." : "Later days in this period are not included yet, so the figures below are understated."));
+  if (R.from > D.last) return [head].concat(flags);
+  const hasLY = D.first <= R.pt && (T.ln !== 0 || T.lq !== 0), lyShort = hasLY && D.first > R.pf;
+  if (lyShort) flags.push(h("div", { class: "flag" }, h("strong", { text: "Last year incomplete" }), "Item sales on record start " + yearDate(D.first) + ", so last year covers only part of this period."));
+  const F = grp ? groups.filter(function (g) { return g.name === grp; })[0] : T;
+  const share = function (v) { return T.net ? pct(v / T.net * 100) : NA; };
+  const chg = function (cur, ly) {
+    if (!hasLY) return NA;
+    if (!ly) return cur ? h("span", { class: "dim", text: "New" }) : "–";
+    const d = (cur - ly) / Math.abs(ly) * 100;
+    return Math.abs(d) < 0.5 ? "0%" : h("span", { class: d >= 0 ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n0(Math.abs(d)) + "%" });
+  };
+  const k = function (label, value, sub) { return h("div", { class: "kpi" }, h("div", { class: "lab", text: label }), h("div", { class: "v", text: value }), h("div", { class: "s" }, sub || " ")); };
+  const vs = function (cur, ly, fmt) { return !hasLY ? h("div", { text: "Last year: not on record" }) : [delta(cur, ly, "vs last year") || h("span", { text: "No last-year figure to compare" }), h("div", { text: "Last year: " + fmt(ly) })]; };
+  const what = [P.outlet || "F&B", grp].filter(Boolean).join(" · ");
+  const strip = h("div", { class: "kpis k4" }, k(what + " item sales", usd0(F.net), vs(F.net, F.ln, usd0)), k("Items sold", n0(F.qty), vs(F.qty, F.lq, n0)),
+    k("Average price", F.qty ? usd(F.net / F.qty) : NA, hasLY && F.lq ? "Last year: " + usd(F.ln / F.lq) : " "),
+    k("Different items sold", n0(F.n), hasLY ? "Last year: " + n0(F.pn) : " "));
+  SEC_SCOPE = "fb";
+  const topG = groups.length ? Math.max.apply(null, groups.map(function (g) { return g.net; })) || 1 : 1;
+  const catSec = sec("Sales by menu category", "Select a category to see its items", false, table(
+    [{ t: "Menu category" }, { t: "Sold", n: 1, hide: 1 }, { t: "Sales", n: 1 }, { t: "Share", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }, { t: "", b: 1 }],
+    groups.map(function (g) {
+      const row = [g.name, n0(g.qty), usd0(g.net), share(g.net), hasLY ? usd0(g.ln) : NA, chg(g.net, g.ln), bar(g.net / topG, "var(--s2)")];
+      row.cls = "click" + (g.name === grp ? " sel" : ""); row.onclick = function () { P.grp = g.name === grp ? "" : g.name; P.all = false; render(); };
+      return row; }),
+    ["Total", n0(T.qty), usd0(T.net), T.net ? "100.0%" : NA, hasLY ? usd0(T.ln) : NA, chg(T.net, T.ln), ""]));
+  const pool = items.filter(function (a) { return !grp || a.grp === grp; });
+  const mv = pool.map(function (a) { return { item: a.item, net: a.net, ln: a.ln, d: a.net - a.ln }; }).filter(function (a) { return Math.abs(a.d) >= 1; });
+  const mvTable = function (L) { return table([{ t: "Item", wrap: 1 }, { t: "This period", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }],
+    L.map(function (a) { return [a.item, usd0(a.net), usd0(a.ln), h("span", { class: a.d >= 0 ? "up" : "down", text: (a.d >= 0 ? "+" : "−") + usd0(Math.abs(a.d)) })]; })); };
+  const ups = mv.filter(function (a) { return a.d > 0; }).sort(function (a, b) { return b.d - a.d; }).slice(0, 8), downs = mv.filter(function (a) { return a.d < 0; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 8);
+  const mvSec = !hasLY ? sec("Biggest changes from last year", "", false, h("div", { class: "empty", text: NA + ": no item sales on record for the same days last year." }))
+    : sec("Biggest changes from last year", grp || "All categories", false,
+        ups.length ? mvTable(ups) : h("div", { class: "empty", text: "No item is ahead of last year." }),
+        downs.length ? h("div", { style: "margin-top:10px" }, mvTable(downs)) : null);
+  const list = pool.filter(function (a) { return a.qty || a.net; }).sort(function (a, b) { return (P.sort === "qty" ? b.qty - a.qty : b.net - a.net) || b.net - a.net; });
+  const shown = P.all ? list : list.slice(0, 25), topI = shown.length ? Math.abs(shown[0][P.sort]) || 1 : 1;
+  const heads = [{ t: "#" }, { t: "Item", wrap: 1 }, { t: "Jonas category", hide: 1 }].concat(P.outlet ? [] : [{ t: "Outlet", hide: 1 }],
+    [{ t: "Sold", n: 1 }, { t: "Sales", n: 1 }, { t: "Share", n: 1, hide: 1 }, { t: "Avg price", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1 }, { t: "", b: 1, hide: 1 }]);
+  const itemSec = sec("Items sold", (grp || "All categories") + " · " + (shown.length < list.length ? "top " + shown.length + " of " + n0(list.length) : n0(list.length) + " item" + (list.length === 1 ? "" : "s")) + " by " + (P.sort === "qty" ? "number sold" : "sales"), true,
+    list.length ? table(heads, shown.map(function (a, i) {
+      return [h("span", { class: "rk", text: String(i + 1) }), a.item, PM_CAT[a.cat] || a.cat || "Not categorized"].concat(P.outlet ? [] : [a.where],
+        [n0(a.qty), usd0(a.net), share(a.net), a.qty ? usd(a.net / a.qty) : NA, hasLY ? usd0(a.ln) : NA, chg(a.net, a.ln), bar(Math.abs(a[P.sort]) / topI, "var(--s2)")]); }))
+      : h("div", { class: "empty", text: "No items sold in this period." }),
+    h("div", { class: "bfoot" },
+      h("span", { text: "Jonas POS net sales by item for the F&B areas (Sales by Item/Category with Taxes). Share is of " + (P.outlet || "all F&B") + " item sales. Menu categories group the Jonas sales categories; item names are the Jonas item descriptions." }),
+      list.length > 25 ? h("button", { class: "btn noprint", type: "button", text: P.all ? "Show top 25" : "Show all " + n0(list.length) + " items", onclick: function () { P.all = !P.all; render(); } }) : null));
+  SEC_SCOPE = null;
+  return [head].concat(flags, [strip, h("div", { class: "grid" }, catSec, mvSec, itemSec)]);
+}
+
 // ---------- history ----------
 // Period, business area and type pickers, each figure beside the same weekday last year (Calvin, Dec 18, 2026).
 // Sales by area and type are the F&B budget lines (Jonas net sales by category): dashboard days use the "Dept|Category" rows of
@@ -1502,13 +1640,13 @@ function render() {
       h("button", { type: "button", "aria-label": "Next day", disabled: i < 0 || i >= ds.length - 1, text: "›", onclick: function () { S.cal.open = false; setDate(ds[i + 1]); } })),
       h("div", { id: "calpop", class: "calpop", role: "dialog", "aria-label": "Choose a day", hidden: true })),
     h("div", { class: "grp" }, h("span", { class: "lab", text: "View" }), h("div", { class: "seg" }, TABS.map(function (t) { return h("button", { type: "button", "aria-pressed": String(S.tab === t[0]), text: t[1], onclick: function () { go(t[0]); } }); }))),
-    S.tab === "report" ? h("div", { class: "grp" }, h("span", { class: "lab", text: "Period" }), h("div", { class: "seg" }, PERIODS.map(function (x) { return h("button", { type: "button", "aria-pressed": String((S.period || "day") === x[0]), title: x[1], text: { day: "Day", week: "Week", mtd: "MTD", ytd: "YTD" }[x[0]], onclick: function () { S.period = x[0]; render(); } }); }))) : "",
+    S.tab === "report" || S.tab === "pmix" ? h("div", { class: "grp" }, h("span", { class: "lab", text: "Period" }), h("div", { class: "seg" }, PERIODS.map(function (x) { return h("button", { type: "button", "aria-pressed": String((S.period || "day") === x[0]), title: x[1], text: { day: "Day", week: "Week", mtd: "MTD", ytd: "YTD" }[x[0]], onclick: function () { S.period = x[0]; render(); } }); }))) : "",
     h("span", { class: "sp" }), h("span", { class: "st", text: S.loadedAt ? "Data loaded " + S.loadedAt : "" }),
     h("button", { class: "btn primary", type: "button", text: "Download PDF", onclick: printReport }));
   renderCal();
   document.getElementById("banner").replaceChildren(S.demo ? h("div", { class: "note demo" }, h("strong", { text: "Preview copy" }), "The data is built into this file. Notes saved here are not kept.") : "");
   const view = document.getElementById("view");
-  const kids = !S.date ? [h("div", { class: "empty", text: "No days have been loaded yet." })] : S.tab === "notes" ? viewNotes() : S.tab === "history" ? viewHistory()
+  const kids = !S.date ? [h("div", { class: "empty", text: "No days have been loaded yet." })] : S.tab === "notes" ? viewNotes() : S.tab === "history" ? viewHistory() : S.tab === "pmix" ? viewPmix()
     : !hasData(S.date) ? viewNoData() : S.tab === "hours" ? viewHours() : viewReport();
   view.replaceChildren.apply(view, kids.filter(Boolean));
   redraw();
