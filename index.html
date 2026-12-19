@@ -242,7 +242,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18i";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-19a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -555,7 +555,7 @@ function kpis(sm) {
   const S_ = K.sales, C_ = K.covers, P_ = K.pos, L_ = K.labor, chk = rat(K.check, 1), pchk = rat(K.pcheck, 1), lp = rat(K.lpct, 100), sp = rat(K.splh, 1);
   const salesSub = day && st === "missing" ? "No sales report received" : day && st === "partial" ? "Partial: " + partialText(sm) : day && st === "zero" ? [h("div", { text: "No F&B sales this day" }), S_.np && S_.ly ? h("div", { text: lyWhen + ": " + usd0(S_.ly) }) : null] :
     S_.np && S_.ly <= 0 ? h("div", { text: lyWhen + ": closed ($0)" }) : sumSub(S_, usd0);
-  // covers are compared on Jonas POS counts in both years (last year has no manager counts); the tile itself shows the dashboard's covers
+  // covers are Jonas POS counts in both years (Calvin, Dec 19, 2026: Jonas first; a manager count only for a day Jonas has none)
   const pend = C_.n > P_.np ? " (" + P_.np + " of " + C_.n + " days; Jonas hourly covers not posted for the rest)" : "";   // open shifts hold back Jonas hourly covers
   const covSub = P_.np && P_.ly ? [deltaInv(P_.pc, P_.ly, "vs last year") || h("span", { text: "In line with last year" }), h("div", { text: "POS avg check " + (pchk.pc === null ? NA : usd(pchk.pc)) + " · last year " + (pchk.ly === null ? NA : usd(pchk.ly)) + pend })] :
     [h("div", { text: C_.n > P_.np ? "Compared once Jonas posts this " + (day ? "day's" : "period's") + " hourly covers" : P_.np ? lyWhen + ": closed" : "Last year: not on record" }), h("div", { text: "Average check " + (chk.cur === null ? NA : usd(chk.cur)) })];
@@ -602,14 +602,14 @@ function coversSec(sm) {
     const rows = order.map(function (k) { return g[k]; }).sort(function (a, b) { return b.covers - a.covers; });
     if (!rows.length) return sec("Covers by meal period", P.note, false, h("div", { class: "empty", text: "No covers on the dashboard for this period." }));
     const top = Math.max.apply(null, rows.map(function (r) { return r.covers; }).concat([1])), tc = sum(rows, "covers"), ts = sum(rows, "sales"), c = div(ts, tc);
-    return sec("Covers by meal period", P.note + " · manager count where keyed, else Jonas", false, table(
+    return sec("Covers by meal period", P.note + " · Jonas hourly report (manager count only for a day Jonas has none)", false, table(
       [{ t: "Outlet" }, { t: "Period" }, { t: "Covers", n: 1 }, { t: "", b: 1 }, { t: "Sales", n: 1, hide: 1 }, { t: "Avg check", n: 1 }],
       rows.map(function (r) { const a = div(r.sales, r.covers); return [r.outlet, r.period, n0(r.covers), bar(r.covers / top, "var(--s3)"), usd0(r.sales), a === null ? NA : usd(a)]; }),
       ["Total", "", n0(tc), "", usd0(ts), c === null ? NA : usd(c)]));
   }
   const rows = forDate("meals"), month = mtd("meals");
   const st = salesState(sm), pnote = st === "partial" ? "Partial: " + partialText(sm) + " · " : "";
-  if (!rows.length) return sec("Covers by meal period", "", false, h("div", { class: "empty", text: blank(sm.covers) ? NA + ": no covers have been reported for this day." : "No covers for this day (0)." }));
+  if (!rows.length) return sec("Covers by meal period", "", false, h("div", { class: "empty", text: blank(sm.covers) ? NA + ": no Jonas covers yet for this day (they post once its end of day is run)." : "No covers for this day (0)." }));
   const key = function (r) { return r.outlet + "|" + r.period; }, m = {}; month.forEach(function (r) { m[key(r)] = (m[key(r)] || 0) + num(r.covers); });
   const top = Math.max.apply(null, rows.map(function (r) { return num(r.covers); }).concat([1]));
   const body = rows.map(function (r) { const c = div(r.sales, r.covers); return [r.outlet, r.period, n0(r.covers), bar(num(r.covers) / top, "var(--s3)"), usd0(r.sales), c === null ? NA : usd(c), n0(m[key(r)])]; });
@@ -881,7 +881,7 @@ function coversBudgetSec(D) {
   return sec("Covers and average check vs budget", has ? "Average check = MTD sales of the outlet's budget lines ÷ MTD covers" : "No covers budget before 2027", true,
     table([{ t: "Outlet group" }].concat(showFirst ? [{ t: P.day ? "Covers today" : "Week to date", n: 1, hide: 1 }] : [], [{ t: "MTD covers", n: 1 }]).concat([{ t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "vs month budget", n: 1, hide: 1 }, { t: "% reached", n: 1 }, { t: "MTD avg check", n: 1 }, { t: "Budget avg check", n: 1 }]),
       rows, row("Total", T[0], T[1], has ? T[2] : null, T[3], has ? T[4] : null)),
-    h("div", { class: "bfoot" }, h("span", { text: (has ? "Budget covers are the 2027 budget's Jonas covers (FB Covers & Hours); the dashboard uses the managers' counts where they were keyed. " : "Covers and average-check budgets start with the 2027 budget. ") +
+    h("div", { class: "bfoot" }, h("span", { text: (has ? "Budget covers are the 2027 budget's Jonas covers (FB Covers & Hours); the dashboard's covers are Jonas covers too. " : "Covers and average-check budgets start with the 2027 budget. ") +
       "Club House = Clubhouse, Ocean Club = Beach Club, Banquets & Events = events and banquets, Grab & Go / Other = Tern, Bev Cart, Butcher to Go and Kids Camp. Wine by the Case and banquet fees are left out of average check." })));
 }
 
@@ -1110,7 +1110,7 @@ function viewHistory() {
     strip = h("div", { class: "kpis k3" }, k((F.area ? what + " covers" : "Covers") + " (Jonas POS)", T.covers.n ? n0(T.covers.cur) : NA, vs(T.covers, n0)),
       k("Avg check", T.check.cur === null ? NA : usd(T.check.cur), vsR(T.check, usd)),
       F.area ? k("Share of covers", (function () { const t = pairRatio(allRows, function (r) { return r.cv; }, function (r) { const x = dayVals(r.date).pos; return x; }, function (r) { return r.cvl; }, function (r) { return dayVals(r.ly).pos; }, 100); return t.cur === null ? NA : pct(t.cur); })(), "of all F&B covers")
-        : k("Reported covers", T.reported.n ? n0(T.reported.cur) : NA, "Managers' recaps where kept; Jonas otherwise. The change is measured on Jonas POS counts."));
+        : k("Covers per day", T.covers.n ? n0(T.covers.cur / T.covers.n) : NA, T.covers.np ? "Same days last year: " + n0(T.covers.ly / T.covers.np) + " a day" : "No last-year figure to compare"));
   } else {
     strip = h("div", { class: "kpis k4" }, k("Labor cost", T.core.n ? usd0(T.core.cur) : NA, T.core.n ? vs(T.core, usd0, true) : "Labor on record from Aug 20, 2026"),
       k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.lpct, pct, true, true)),
@@ -1143,14 +1143,14 @@ function viewHistory() {
     }
     if (M === "covers") {
       const r = [lab, cur(g.covers, n0), lyCell(g.covers.show, n0, iso), g.covers.np ? chg(g.covers.pc, g.covers.ly) : NA, curR(g.check, usd), g.check.show === null ? NA : usd(g.check.show), g.check.show !== null && g.check.cur !== null ? chg(g.check.cur, g.check.show) : NA];
-      return F.area ? r : r.concat([cur(g.reported, n0)]);
+      return r;
     }
     return [lab, cur(g.core, usd0), lyCell(g.core.show, usd0, iso), g.core.np ? chg(g.core.pc, g.core.ly, true) : NA, curR(g.lpct, pct), g.lpct.show === null ? NA : pct(g.lpct.show),
       g.lpct.cur !== null && g.lpct.show !== null ? chgPts(g.lpct.cur, g.lpct.show, true) : NA, cur(g.hrs, n1), g.hrs.show === null ? NA : n1(g.hrs.show), curR(g.splh, usd), g.splh.show === null ? NA : usd(g.splh.show),
       cur(g.exc, n0)];
   };
   if (M === "sales") heads = [{ t: year ? "Month" : "Day" }, { t: filtered ? "Sales" : "F&B sales", n: 1 }, { t: "Last year", n: 1 }, { t: "Difference", n: 1, hide: 1 }, { t: "Change", n: 1 }].concat(filtered ? [{ t: "Share of F&B", n: 1 }, { t: "Last year share", n: 1, hide: 1 }] : []);
-  else if (M === "covers") heads = [{ t: year ? "Month" : "Day" }, { t: "Covers", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "Avg check", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1, hide: 1 }].concat(F.area ? [] : [{ t: "Reported covers", n: 1, hide: 1 }]);
+  else if (M === "covers") heads = [{ t: year ? "Month" : "Day" }, { t: "Covers", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "Avg check", n: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Change", n: 1, hide: 1 }];
   else heads = [{ t: year ? "Month" : "Day" }, { t: "Labor cost", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1 }, { t: "F&B labor %", n: 1 }, { t: "Last year", n: 1 }, { t: "Change", n: 1, hide: 1 },
     { t: "F&B hours", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Sales / labor hr", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }];
   const rows = year ? groups.map(function (g) { const row = line(monthName(g.m), g.rows, false); row.cls = "click"; row.onclick = function () { S.hp = g.m; render(); window.scrollTo(0, 0); }; return row; })
@@ -1159,7 +1159,7 @@ function viewHistory() {
   const skip = main(allRows).skip;
   const note = (year ? months.length + " month" + (months.length === 1 ? "" : "s") : allRows.length + " day" + (allRows.length === 1 ? "" : "s")) + " · last year is the same weekday, 364 days back" + (skip ? " · " + skip + " day" + (skip === 1 ? "" : "s") + " not on record in both years left out of the change" : "");
   const basis = M === "sales" ? (filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years." : "F&B sales are Jonas net sales, the same basis both years.")
-    : M === "covers" ? "Covers are Jonas POS counts (Net Sales by Hour) both years, the basis the flash report compares on; avg check is sales ÷ those covers." + (F.area ? " Wine by the Case and banquet fees carry no covers." : " Reported covers are the managers' recap counts where kept, shown for reference.")
+    : M === "covers" ? "Covers are Jonas POS counts (Net Sales by Hour) both years, the basis the flash report compares on; avg check is sales ÷ those covers." + (F.area ? " Wine by the Case and banquet fees carry no covers." : " Since Dec 19, 2026 the flash itself uses these Jonas counts too (a manager count only for a day Jonas has none).")
     : "Labor cost is the kitchen, servers, clubhouse and beach, as on the flash report: BambooHR from Aug 20, 2026; Paycor 2025 timecards plus salaried pay for last year (Aug 21, 2025 on). F&B labor % and hours are kitchen and servers. Exceptions are this year's punch exceptions.";
   return [head, strip,
     h("div", { class: "grid" }, sec(chartName + " by " + (year ? "month" : "day"), "", true, key, chart),
