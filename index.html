@@ -250,7 +250,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-19e";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-19f";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -354,8 +354,8 @@ const SCOPES = { club: "Whole club", fb: "F&B", staff: "F&B & clubhouse staff", 
 let SEC_SCOPE = null;   // set by a view whose sections change scope with what is picked (History)
 function scopeOf(title) {
   if (SEC_SCOPE) return SEC_SCOPE;
-  if (/^Revenue by outlet/.test(title)) return "club";
-  if (/^(Covers by meal period|F&B sales vs budget|Covers and average check vs budget|Sales and staffing by hour|Sales and labor by hour|Month to date|Top 15 F&B items)/.test(title)) return "fb";
+  if (/^(Revenue by outlet|Sales vs budget)/.test(title)) return "club";
+  if (/^(Covers by meal period|Covers and average check vs budget|Sales and staffing by hour|Sales and labor by hour|Month to date|Top 15 F&B items)/.test(title)) return "fb";
   if (/^(Labor by department|Labor vs budget|Staff on the clock|Staffing by hour|Time punch exceptions)/.test(title)) return "staff";
   if (/^Open in Jonas/.test(title)) return "pos";
   return null;
@@ -849,6 +849,10 @@ function budgetData() {
     else if (a.indexOf("Budget|") === 0) D.bud[a.slice(7)] = (D.bud[a.slice(7)] || 0) + v;
     else if (a.indexOf("|") > 0) { D.mtd[a] = (D.mtd[a] || 0) + v; if (d === S.date) D.today[a] = (D.today[a] || 0) + v; }
   });
+  all("outlets").forEach(function (r) {   // golf and tennis: their own POS areas (Revenue by Outlet rows), keyed like the budget lines
+    const d = String(r.date || ""); if (NON_FB.indexOf(r.outlet) < 0 || d.slice(0, 7) !== m || d > S.date) return;
+    const k = r.outlet + "|All"; D.mtd[k] = (D.mtd[k] || 0) + num(r.sales); if (d === S.date) D.today[k] = (D.today[k] || 0) + num(r.sales);
+  });
   const dt = asDate(S.date); D.dim = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); D.day = dt.getDate(); D.el = D.day / D.dim;
   return D;
 }
@@ -858,9 +862,10 @@ function reachBar(r, e, cost) {
 }
 function budgetSec(sm) {
   const D = budgetData(), m = S.date.slice(0, 7), noSales = salesState(sm) === "missing", P = pInfo(), wk = P.p === "week";
-  if (wk) { D.per = {}; inP("areas").forEach(function (r) { const a = String(r.area || ""); if (a.indexOf("|") > 0 && a.indexOf("Budget") !== 0) D.per[a] = (D.per[a] || 0) + num(r.sales); }); }
+  if (wk) { D.per = {}; inP("areas").forEach(function (r) { const a = String(r.area || ""); if (a.indexOf("|") > 0 && a.indexOf("Budget") !== 0) D.per[a] = (D.per[a] || 0) + num(r.sales); });
+    inP("outlets").forEach(function (r) { if (NON_FB.indexOf(r.outlet) >= 0) D.per[r.outlet + "|All"] = (D.per[r.outlet + "|All"] || 0) + num(r.sales); }); }
   const firstCol = P.day ? "Today" : wk ? "Week to date" : null;
-  if (!Object.keys(D.bud).length) return sec("F&B sales vs budget", monthName(m), true, h("div", { class: "empty", text: "No budget is loaded for " + monthName(m) + ". The budget comparison starts with September 2026." }));
+  if (!Object.keys(D.bud).length) return sec("Sales vs budget", monthName(m), true, h("div", { class: "empty", text: "No budget is loaded for " + monthName(m) + ". The budget comparison starts with September 2026." }));
   const line = function (label, f, fb, cls) {
     const t = agg(D.today, f), mt = agg(D.mtd, f), b = agg(D.bud, fb || f);
     if (mt === null && b === null) return null;
@@ -886,14 +891,19 @@ function budgetSec(sm) {
     if (isOpen(d + "|bev")) BEV.forEach(function (c) { rows.push(line(h("span", { class: "i2", text: c }), function (k) { return k === d + "|" + c; })); });
   });
   BUD_SINGLE.forEach(function (x) { rows.push(line(h("span", null, h("span", { class: "car" }), x[1]), function (k) { return x[0].slice(-1) === "|" ? k.indexOf(x[0]) === 0 : k === x[0]; }, null, "tot")); });
-  const all_ = function () { return true; }, tot = line("Total F&B", all_, function (k) { return true; });
+  const isNF = function (k) { return /^(Golf|Tennis)\|/.test(k); }, fbOnly = function (k) { return !isNF(k); };
+  const tot = line("Total F&B", fbOnly, fbOnly, "sub");
+  if (tot) rows.push(tot);
+  [["Golf", "Golf"], ["Tennis", "Tennis"]].forEach(function (x) { rows.push(line(h("span", null, h("span", { class: "car" }), x[1]), function (k) { return k === x[0] + "|All"; }, null, "tot")); });
+  const hasNF = Object.keys(D.bud).some(isNF);   // before December 2026 only F&B carries a budget here: no whole-club budget then
+  const club = line("Whole club (POS)", function () { return true; }, hasNF ? function () { return true; } : function () { return false; });
   const yr = m.slice(0, 4) === "2026" ? "Budget: 2026 trial balance budget, which carries beverage as one line." : "Budget: " + m.slice(0, 4) + " budget by GL category.";
   const keys = []; BUD_DEPTS.forEach(function (d) { keys.push(d, d + "|bev"); });
   const anyOpen = keys.some(isOpen);
   const toggle = h("button", { class: "btn noprint", type: "button", text: anyOpen ? "Collapse all" : "Expand all", onclick: function () { S.bopen = {}; if (!anyOpen) keys.forEach(function (key) { S.bopen[key] = true; }); render(); } });
-  const s = sec("F&B sales vs budget", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
-    table([{ t: monthName(m) }].concat(firstCol ? [{ t: firstCol, n: 1, hide: 1 }] : [], [{ t: "MTD", n: 1 }]).concat([{ t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "vs month budget", n: 1, hide: 1 }, { t: "% reached", n: 1 }, { t: "", b: 1, hide: 1 }]), rows.filter(Boolean), tot),
-    h("div", { class: "bfoot" }, h("span", { text: "Click an outlet for food and beverage, and Beverage for liquor, beer and wine. Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Budget to date = month budget × share of the month elapsed (day " + D.day + " of " + D.dim + "). ▲ green = above budget, ▼ red = below. Month budget is the full month; the mark on each bar is the share of the month elapsed, and the bar turns red when sales are behind it." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
+  const s = sec("Sales vs budget", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
+    table([{ t: monthName(m) }].concat(firstCol ? [{ t: firstCol, n: 1, hide: 1 }] : [], [{ t: "MTD", n: 1 }]).concat([{ t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "vs month budget", n: 1, hide: 1 }, { t: "% reached", n: 1 }, { t: "", b: 1, hide: 1 }]), rows.filter(Boolean), club),
+    h("div", { class: "bfoot" }, h("span", { text: "Click an outlet for food and beverage, and Beverage for liquor, beer and wine. Sales: Jonas POS net sales mapped to the F&B revenue GLs. " + yr + " Golf and tennis: their Jonas POS areas against the budget for the lines the POS rings (golf leaves out cart contracts, handicap and storage fees, which are billed on member statements; budget from December 2026)." + " Budget to date = month budget × share of the month elapsed (day " + D.day + " of " + D.dim + "). ▲ green = above budget, ▼ red = below. Month budget is the full month; the mark on each bar is the share of the month elapsed, and the bar turns red when sales are behind it." + (gapNote(mtd("summary")) ? " This month so far: " + gapNote(mtd("summary")).replace(/^ · /, "").replace(/ · /g, ", ") + " (no sales report; counted as $0)." : "") }), toggle));
   return [s, coversBudgetSec(D)];
 }
 // Labor pace: month-to-date labor by time-clock department against the month's labor budget ("Budget labor|Kitchen" rows on the 1st of the month)
