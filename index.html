@@ -176,6 +176,19 @@ details.vgrp > summary span { font-size: 11.5px; color: var(--ink3); text-align:
 details.vgrp > summary span.bad { color: var(--bad); font-weight: 600; }
 details.vgrp > .gb { padding: 0 0 8px; }
 .notes .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+/* manager notes: each section of a venue's form collapses too; open if filled in, closed if empty (Calvin, Dec 18, 2026) */
+.notes .subs { border-bottom: 1px solid var(--rule); }
+details.sub > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 14px; padding: 9px 2px; border-top: 1px solid var(--rule); }
+details.sub > summary::-webkit-details-marker { display: none; }
+details.sub > summary .sl { font-size: 13px; font-weight: 600; white-space: nowrap; display: flex; gap: 6px; align-items: baseline; color: var(--ink); }
+details.sub > summary .sl::before { content: "\25B8"; font-size: 10px; color: var(--ink3); width: 10px; display: inline-block; transition: transform .15s; }
+details.sub[open] > summary .sl::before { transform: rotate(90deg); }
+details.sub > summary:hover .sl { color: var(--accent); }
+details.sub > summary .pv { flex: 1; min-width: 0; font-size: 12px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.sub > summary .pv.none { color: var(--ink3); font-style: italic; }
+details.sub[open] > summary .pv { display: none; }
+details.sub > .sb { padding: 0 0 12px 16px; }
+
 .gtools { display: flex; gap: 6px; align-items: center; }
 footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5px; color: var(--ink3); line-height: 1.5; }
 
@@ -211,7 +224,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18d";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18e";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -275,7 +288,7 @@ const TABS = [["report", "Flash report"], ["hours", "By hour"], ["history", "His
 const EX_COLOR = { "Shift over 14 hours": "var(--bad)", "Midnight to midnight": "var(--bad)", "Punches look reversed": "var(--bad)", "No clock-out": "var(--warn)", "Starts at midnight": "var(--warn)" };
 function blankVS() { return { dirty: false, saving: false, conflict: null, msg: null }; }
 const S = { data: null, date: null, picked: false, tab: "report", period: "day", demo: false, drafts: { ch: null, bh: null }, vs: { ch: blankVS(), bh: blankVS() },
-  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, cal: { open: false, month: null } };
+  dirty: false, msg: null, loadedAt: null, open: { ch: false, bh: false, days: false }, sub: {}, cal: { open: false, month: null } };
 
 function all(key) { return (S.data && S.data[key]) || []; }
 function forDate(key) { return all(key).filter(function (r) { return r.date === S.date; }); }
@@ -912,13 +925,30 @@ function venueForm(v) {
   if (!S.drafts[v]) startDraft(v);
   const d = S.drafts[v];
   const field = function (f, area) {
-    const input = h(area ? "textarea" : "input", { name: v + "-" + f[0], value: d[f[0]], maxlength: 4000, oninput: function (e) { d[f[0]] = e.target.value; setDirty(v, true); } });
-    return h("label", { class: "f" }, f[1], input);
+    const input = h(area ? "textarea" : "input", { name: v + "-" + f[0], value: d[f[0]], maxlength: 4000, "aria-label": area ? f[1] : null, oninput: function (e) { d[f[0]] = e.target.value; setDirty(v, true); } });
+    return area ? h("label", { class: "f" }, input) : h("label", { class: "f" }, f[1], input);
+  };
+  // Each section collapses (Calvin, Dec 18, 2026): open when it has something in it, closed when empty, unless the reader opened or closed it.
+  const val = function (k) { return String(d[k] || "").replace(/\s+/g, " ").trim(); };
+  const preview = function (keys) { const t = keys.map(val).filter(Boolean).join(" · "); return t.length > 120 ? t.slice(0, 120) + "…" : t; };
+  const section = function (key, title, keys, body) {
+    const id = v + "|" + key, pv = preview(keys), open = Object.prototype.hasOwnProperty.call(S.sub, id) ? S.sub[id] : !!pv;
+    return h("details", { class: "sub", open: open, ontoggle: function (e) {
+        if (!e.target.isConnected) return;   // a toggle from a form that has since been redrawn
+        S.sub[id] = e.target.open;
+        const p = preview(keys), el = e.target.querySelector(".pv"); if (el) { el.textContent = p || "Not filled in"; el.className = "pv" + (p ? "" : " none"); }
+        if (e.target.open && !p && document.activeElement && document.activeElement.parentNode === e.target) {   // opened an empty section by clicking it: ready to type
+          const t = e.target.querySelector("textarea, input"); if (t) t.focus();
+        }
+      } },
+      h("summary", null, h("span", { class: "sl", text: title }), h("span", { class: "pv" + (pv ? "" : " none"), text: pv || "Not filled in" })),
+      h("div", { class: "sb" }, body));
   };
   const form = h("form", { class: "notes", onsubmit: function (e) { e.preventDefault(); saveNotes(v, false); } });
-  form.append(h("div", { class: "row3" }, V.head.map(function (f) { return field(f, false); })));
-  form.append(h("div", { class: "two" }, V.fields.filter(function (f) { return f[0] !== "tomorrow"; }).map(function (f) { return field(f, true); })));
-  V.fields.filter(function (f) { return f[0] === "tomorrow"; }).forEach(function (f) { form.append(field(f, true)); });
+  const subs = h("div", { class: "subs" });
+  subs.append(section("head", "Weather and managers on duty", V.head.map(function (f) { return f[0]; }), h("div", { class: "row3" }, V.head.map(function (f) { return field(f, false); }))));
+  V.fields.forEach(function (f) { subs.append(section(f[0], f[1], [f[0]], field(f, true))); });
+  form.append(subs);
   const bar = h("div", { class: "savebar" });
   bar.append(h("label", { class: "f", style: "min-width:170px" }, "Your name", h("input", { name: v + "-savedBy", value: d.savedBy, required: true, maxlength: 60, autocomplete: "name", oninput: function (e) { d.savedBy = e.target.value; } })));
   bar.append(h("button", { class: "btn primary", type: "submit", disabled: st.saving, text: st.saving ? "Saving…" : "Save " + V.title + " notes" }));
@@ -961,7 +991,13 @@ function viewNotes() {
   const days = grp("days", "Days with notes", past.length ? past.length + " recent day" + (past.length === 1 ? "" : "s") + " · open a day to read or change its notes" : "None yet", false, null,
     past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." }));
 
-  const setAll = function (o) { ["ch", "bh"].forEach(function (v) { S.open[v] = o || S.vs[v].dirty || !!S.vs[v].conflict; }); S.open.days = o; render(); };
+  const setAll = function (o) {
+    ["ch", "bh"].forEach(function (v) {
+      S.open[v] = o || S.vs[v].dirty || !!S.vs[v].conflict;
+      VENUES[v].fields.map(function (f) { return f[0]; }).concat(["head"]).forEach(function (k) { if (o) S.sub[v + "|" + k] = true; else delete S.sub[v + "|" + k]; });   // close all: back to open-if-filled
+    });
+    S.open.days = o; render();
+  };
   const banner = S.msg ? h("div", { class: "flag", style: "border-left-color:var(--bad)", text: S.msg.text })
     : isTonight ? h("div", { class: "flag", style: "border-left-color:var(--accent)" }, h("strong", { text: "Tonight's notes." }), hasData(S.date) ? "Enter or update tonight's notes for each venue below." : "Sales, covers and labor for tonight load after tomorrow morning's run; enter tonight's notes for each venue below.")
     : t > S.date ? h("div", { class: "flag" }, h("strong", { text: "Earlier day." }), "These are the notes for " + longDate(S.date) + ". ",
@@ -1012,7 +1048,7 @@ function go(tab, keepDate) {
   if (tab === "notes" && !keepDate && !S.picked && !S.dirty && S.date !== tonight()) { S.date = tonight(); S.picked = true; resetNotes(); }
   S.tab = tab; render(); window.scrollTo(0, 0);
 }
-function resetNotes() { S.drafts = { ch: null, bh: null }; S.vs = { ch: blankVS(), bh: blankVS() }; S.dirty = false; S.msg = null; }
+function resetNotes() { S.drafts = { ch: null, bh: null }; S.vs = { ch: blankVS(), bh: blankVS() }; S.dirty = false; S.msg = null; S.sub = {}; }
 function setDate(date) {
   if (S.dirty && date !== S.date) { S.tab = "notes"; S.msg = { bad: true, text: "Save your notes first, or reload the page to discard them." }; render(); return; }
   S.date = date; S.picked = true; resetNotes(); render();
