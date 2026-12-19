@@ -73,6 +73,17 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .calkey { display: inline-flex; align-items: center; gap: 4px; }
 .calkey i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .calkey b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* "Days with notes" on the Manager notes tab: a month calendar (Calvin, Dec 18, 2026); dots show which venue has notes */
+.ncal { max-width: 420px; padding-top: 6px; }
+.ncal .calgrid button { height: 46px; font-size: 14px; }
+.ncal .calgrid button .dots { display: flex; gap: 3px; height: 6px; }
+.ncal .calgrid button .dots i { width: 6px; height: 6px; }
+.ncal .calgrid button .dots i.c { background: var(--accent); }
+.ncal .calgrid button .dots i.b { background: var(--s1); }
+.ncal .calgrid button.has { font-weight: 700; }
+.ncal .calgrid button.sel .dots i { box-shadow: 0 0 0 1px var(--sheet); }
+.ncal .calkey i.b { background: var(--s1); }
+.ncal .msum { font-size: 12px; color: var(--ink2); margin: 2px 0 8px; }
 .bar .st { font-size: 11px; color: var(--ink3); }
 .btn { border: 1px solid var(--rule); background: var(--sheet); border-radius: 4px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 28px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--sheet); }
@@ -224,7 +235,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-18e";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-18f";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -987,9 +998,8 @@ function viewNotes() {
     h("div", { class: "recap" }, bx.map(function (r) { return h("div", null, h("div", { class: "lab", text: r.dept }), h("p", { text: r.detail })); })));
   const bh = grp("bh", "Beach House", bm[0], bm[1], "meta-bh", bhBody);
 
-  const past = Array.from(new Set(all("notes").concat(all("bhnotes")).map(function (x) { return x.date; }))).sort().reverse().slice(0, 31);
-  const days = grp("days", "Days with notes", past.length ? past.length + " recent day" + (past.length === 1 ? "" : "s") + " · open a day to read or change its notes" : "None yet", false, null,
-    past.length ? h("div", { class: "past" }, past.map(function (dt) { return h("button", { class: "btn", type: "button", disabled: dt === S.date, text: shortDate(dt), onclick: function () { setDate(dt); } }); })) : h("div", { class: "empty", text: "None yet." }));
+  const noted = notesByDay(), nDays = Object.keys(noted).length;
+  const days = grp("days", "Days with notes", nDays ? nDays + " day" + (nDays === 1 ? "" : "s") + " with notes · pick a day to read or change its notes" : "None yet", false, null, notesCal(noted));
 
   const setAll = function (o) {
     ["ch", "bh"].forEach(function (v) {
@@ -1007,6 +1017,51 @@ function viewNotes() {
       h("div", { class: "gtools noprint" }, h("button", { class: "btn", type: "button", text: "Open all", onclick: function () { setAll(true); } }),
         h("button", { class: "btn", type: "button", text: "Close all", onclick: function () { setAll(false); } }))),
     banner, h("div", { class: "grid" }, ch, bh, days)];
+}
+// Days with notes, by venue: Clubhouse = notes typed here or from the Clubhouse recap email; Beach House = notes typed here or the Beach Club recap email.
+function notesByDay() {
+  const out = {}, add = function (d, k, who) { if (!d) return; const o = out[d] || (out[d] = { c: "", b: "" }); if (!o[k]) o[k] = who || "a manager"; };
+  all("notes").forEach(function (r) { add(r.date, "c", r.savedBy); });
+  all("bhnotes").forEach(function (r) { add(r.date, "b", r.savedBy); });
+  all("exceptions").filter(isBx).forEach(function (r) { add(r.date, "b", r.who ? r.who + " (recap email)" : "the recap email"); });
+  return out;
+}
+function notesCal(noted) {
+  const ds = navDates(), have = new Set(ds), tn = tonight(), box = h("div", { class: "ncal" });
+  if (!ds.length) { box.append(h("div", { class: "empty", text: "No days loaded yet." })); return box; }
+  const lo = ds[0].slice(0, 7), hi = ds[ds.length - 1].slice(0, 7);
+  const draw = function () {
+    let m = S.ncal || (S.date || tn).slice(0, 7); if (m < lo) m = lo; if (m > hi) m = hi; S.ncal = m;
+    const y = +m.slice(0, 4), mo = +m.slice(5, 7), lead = new Date(y, mo - 1, 1).getDay(), dim = new Date(y, mo, 0).getDate();
+    const months = []; for (let x = hi; x >= lo; x = ymShift(x, -1)) months.push(x);
+    const nav = function (k) { S.ncal = ymShift(S.ncal, k); draw(); };
+    const cells = ["S", "M", "T", "W", "T", "F", "S"].map(function (x) { return h("div", { class: "dow", text: x }); });
+    for (let i = 0; i < lead; i++) cells.push(h("span"));
+    let nc = 0, nb = 0;
+    for (let d = 1; d <= dim; d++) {
+      const iso = m + "-" + String(d).padStart(2, "0"), ok = have.has(iso), n = noted[iso] || { c: "", b: "" };
+      if (n.c) nc++; if (n.b) nb++;
+      const cls = [iso === S.date ? "sel" : "", iso === tn ? "tn" : "", n.c || n.b ? "has" : ""].filter(Boolean).join(" ");
+      const tip = shortDate(iso) + (iso === tn ? " · tonight" : "") + (n.c ? " · Clubhouse notes from " + n.c : "") + (n.b ? " · Beach House notes from " + n.b : "")
+        + (ok && !n.c && !n.b ? " · no notes yet" : "") + (ok ? "" : " · not on the dashboard");
+      cells.push(h("button", { type: "button", class: cls || null, disabled: !ok, title: tip, "aria-label": tip, "aria-current": iso === S.date ? "date" : null,
+        onclick: function () { if (iso === S.date) { window.scrollTo(0, 0); return; } setDate(iso); if (S.date === iso) window.scrollTo(0, 0); } },
+        h("span", { text: String(d) }), h("span", { class: "dots", "aria-hidden": "true" }, n.c ? h("i", { class: "c" }) : null, n.b ? h("i", { class: "b" }) : null)));
+    }
+    box.replaceChildren(
+      h("div", { class: "calhead" },
+        h("button", { type: "button", class: "calnav", "aria-label": "Previous month", disabled: m <= lo, text: "‹", onclick: function () { nav(-1); } }),
+        h("select", { "aria-label": "Month", onchange: function (e) { S.ncal = e.target.value; draw(); } }, months.map(function (x) { return h("option", { value: x, text: monthName(x), selected: x === m }); })),
+        h("button", { type: "button", class: "calnav", "aria-label": "Next month", disabled: m >= hi, text: "›", onclick: function () { nav(1); } })),
+      h("div", { class: "msum", text: monthName(m) + ": Clubhouse notes on " + nc + " day" + (nc === 1 ? "" : "s") + ", Beach House on " + nb + "." }),
+      h("div", { class: "calgrid" }, cells),
+      h("div", { class: "calfoot" },
+        h("span", { class: "calkey" }, h("i"), "Clubhouse"), h("span", { class: "calkey" }, h("i", { class: "b" }), "Beach House"),
+        have.has(tn) ? h("span", { class: "calkey" }, h("b"), "tonight") : null,
+        h("span", { style: "flex-basis:100%", text: "Pick a day to open its notes. Grey days are not on the dashboard." })));
+  };
+  draw();
+  return box;
 }
 function upsertNote(v, row) { const k = VENUES[v].key; S.data[k] = all(k).filter(function (n) { return n.date !== row.date; }).concat([row]); lastLocal = Date.now(); }
 function saveNotes(v, force) {
@@ -1048,7 +1103,7 @@ function go(tab, keepDate) {
   if (tab === "notes" && !keepDate && !S.picked && !S.dirty && S.date !== tonight()) { S.date = tonight(); S.picked = true; resetNotes(); }
   S.tab = tab; render(); window.scrollTo(0, 0);
 }
-function resetNotes() { S.drafts = { ch: null, bh: null }; S.vs = { ch: blankVS(), bh: blankVS() }; S.dirty = false; S.msg = null; S.sub = {}; }
+function resetNotes() { S.drafts = { ch: null, bh: null }; S.vs = { ch: blankVS(), bh: blankVS() }; S.dirty = false; S.msg = null; S.sub = {}; S.ncal = null; }
 function setDate(date) {
   if (S.dirty && date !== S.date) { S.tab = "notes"; S.msg = { bad: true, text: "Save your notes first, or reload the page to discard them." }; render(); return; }
   S.date = date; S.picked = true; resetNotes(); render();
