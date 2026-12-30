@@ -160,6 +160,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .tick { fill: var(--ink3); font-size: 10px; }
 .leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--ink2); margin: 2px 0 6px; }
 .lyt { stroke: var(--ink); stroke-width: 2; } .lyk { display: inline-block; width: 12px; border-top: 2px solid var(--ink); vertical-align: middle; margin-right: 6px; }
+.t tr.fut td { color: var(--ink2); background: var(--soft); } .t tr.fut td.goal, .t td .goal { color: var(--accent); font-weight: 700; } .t .hol { display: block; font-size: 10.5px; color: var(--ink3); font-weight: 400; white-space: normal; } .t .due { font-weight: 700; color: var(--accent); }
+.sec .kpis { border-bottom: 0; }
 .hpick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
 .hpick label { display: grid; gap: 3px; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
 .hpick .seg button { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 600; min-height: 32px; padding: 5px 12px; }
@@ -222,6 +224,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
   .sheet { margin: 0; padding: 18px 16px 24px; box-shadow: none; }
   .grid { grid-template-columns: 1fr; } .recap { columns: 1; }
   .kpis, .kpis.k4, .kpis.k3 { grid-template-columns: repeat(2, 1fr); }
+  .t .due { display: block; } .t .hol { max-width: 96px; }
   td.b, th.b { display: none; }   /* phones: bar columns give way so the numbers fit without sideways scrolling */
   .kpi { border-bottom: 1px solid var(--rule); } .kpi:nth-child(2n) { border-right: 0; margin-right: 0; } .kpi:nth-last-child(-n+2) { border-bottom: 0; }
   .meta { width: 100%; flex-wrap: wrap; } .meta > div { flex: 1; }
@@ -251,7 +254,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-19g";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-30a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -372,7 +375,7 @@ function table(heads, rows, foot) {
   const cls = function (i, extra) { const c = heads[i] || {}; return ((c.n ? "n " : "") + (c.b ? "b " : "") + (c.wrap ? "w " : "") + (c.hide ? "hs " : "") + (extra || "")).trim() || null; };
   const line = function (r) { return h("tr", { class: r.cls || null, onclick: r.onclick || null }, r.map(function (c, i) { return h("td", { class: cls(i, c === "–" || c === NA ? "dim" : "") }, c); })); };
   const t = h("table", { class: "t" }, h("thead", null, h("tr", null, heads.map(function (c, i) { return h("th", { scope: "col", class: cls(i), text: c.t }); }))), h("tbody", null, rows.map(line)));
-  if (foot) t.append(h("tfoot", null, line(foot)));
+  if (foot) t.append(h("tfoot", null, (Array.isArray(foot[0]) ? foot : [foot]).map(line)));
   return h("div", { class: "tw" }, t);
 }
 function bar(ratio, color) { return h("span", { class: "ib" }, h("i", { style: "width:" + Math.max(0, Math.min(100, num(ratio) * 100)).toFixed(1) + "%;background:" + (color || "var(--ink2)") })); }
@@ -1195,6 +1198,7 @@ function histFirstMonth() {   // the first month with last year on record (sales
 }
 function histPeriods() {
   const last = histLatest().slice(0, 7), lo = histFirstMonth(), out = [];
+  const nx = ymShift(last, 1); out.push([nx, monthName(nx) + " (coming up)"]);   // so next month's targets can be seen early (Calvin, Dec 30, 2026)
   for (let m = last; m >= lo; m = ymShift(m, -1)) out.push([m, monthName(m)]);
   for (let y = +last.slice(0, 4); y >= +lo.slice(0, 4); y--) out.push(["y" + y, y + (y === +last.slice(0, 4) ? " year to date, by month" : ", by month")]);
   return out;
@@ -1275,9 +1279,30 @@ function chgPts(cur, base, invert) {
   return h("span", { class: (d >= 0) !== !!invert ? "up" : "down", text: (d >= 0 ? "▲ " : "▼ ") + n1(Math.abs(d)) + " pts" });
 }
 const H_MEASURES = [["sales", "Sales"], ["covers", "Covers"], ["labor", "Labor"]];
+// Days still to come (Calvin, Dec 30, 2026): the rest of the month is listed with what the same weekday did last year, and a goal for
+// each day: what is still needed to match last year's month, spread over the days left in proportion to last year's days.
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), q = (19 * a + b - d - g + 15) % 30,
+  i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - q - k) % 7, m = Math.floor((a + 11 * q + 22 * l) / 451), n = q + l - 7 * m + 114; return y + "-" + String(Math.floor(n / 31)).padStart(2, "0") + "-" + String(n % 31 + 1).padStart(2, "0"); }
+const HOLS = { "01-01": "New Year's Day", "02-14": "Valentine's Day", "07-04": "July 4th", "12-24": "Christmas Eve", "12-25": "Christmas Day", "12-31": "New Year's Eve" };
+function hol(iso) { return HOLS[iso.slice(5)] || (easter(+iso.slice(0, 4)) === iso ? "Easter" : ""); }
+function holNote(iso) {   // the weekday match can put a holiday beside an ordinary day
+  const a = hol(iso), b = hol(lyDate(iso)); if (a === b) return "";
+  return [a ? "this year is " + a : "", b ? "last year was " + b : ""].filter(Boolean).join("; ").replace(/^./, function (c) { return c.toUpperCase(); });
+}
+function dayAfter(iso) { const d = asDate(iso); d.setDate(d.getDate() + 1); return isoOf(d); }
+function nextUpSec() {   // today and tomorrow: every measure from the same weekday last year
+  const t = tonight(), latest = histLatest(), days = [t, dayAfter(t)].filter(function (d) { return d > latest; });
+  if (!days.length) return null;
+  const f = function (v, x) { return v === null || v === undefined ? NA : x(v); };
+  const rows = days.map(function (d) { const v = dayVals(lyDate(d)), n = holNote(d);
+    return [h("span", null, h("span", { class: "due", text: d === t ? "Today" : "Tomorrow" }), " " + shortDate(d), n ? h("span", { class: "hol", text: n }) : null), shortDate(lyDate(d)) + ", " + lyDate(d).slice(0, 4),
+      f(v.club, usd0), f(v.sales, usd0), f(v.pos, n0), v.pos && v.sales !== null ? usd(v.sales / v.pos) : (v.pos === null ? NA : "–"), v.fbLabor === null ? NA : (v.sales ? pct(v.fbLabor / v.sales * 100) : "–")]; });
+  return sec("What last year did: " + (days.length === 2 ? "today and tomorrow" : days[0] === t ? "today" : "tomorrow"), "Sales and covers, same weekday last year", true,
+    table([{ t: "Day" }, { t: "Compared with", hide: 1 }, { t: "Whole club", n: 1 }, { t: "F&B sales", n: 1 }, { t: "Covers", n: 1 }, { t: "Avg check", n: 1, hide: 1 }, { t: "F&B labor %", n: 1, hide: 1 }], rows));
+}
 function viewHistory() {
   const periods = histPeriods(), latest = histLatest(), M = S.hm || "sales";
-  let hp = S.hp || (S.date || latest).slice(0, 7); if (!periods.some(function (x) { return x[0] === hp; })) hp = periods.length ? periods[0][0] : (S.date || latest).slice(0, 7);
+  let hp = S.hp || (S.date || latest).slice(0, 7); if (!periods.some(function (x) { return x[0] === hp; })) hp = latest.slice(0, 7);
   // covers are by business area only; labor is by department, so both pickers step aside for labor
   // the whole-club options are sales only: covers are F&B, and labor is by department
   const ha = M === "labor" || (M === "covers" && isClub(S.ha)) ? "" : (S.ha || ""), CLUB = M === "sales" && isClub(ha) ? ha : "";
@@ -1286,10 +1311,12 @@ function viewHistory() {
   const what = filtered ? [F.area ? areaName : "All F&B", F.type ? typeName : ""].filter(Boolean).join(" · ") : "All F&B";
   const short = CLUB === "@club" ? "Whole club" : CLUB === "@nonfb" ? "Golf & tennis" : CLUB === "@golf" ? "Golf" : CLUB === "@tennis" ? "Tennis" : what;
   const shareLab = CLUB === "@club" ? "F&B share of club sales" : CLUB ? "Share of club sales" : "Share of F&B sales";
-  const daysIn = function (ym) { const out = [], n = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(); for (let d = 1; d <= n; d++) { const iso = ym + "-" + String(d).padStart(2, "0"); if (iso <= latest) out.push(iso); } return out; };
+  const monthDays = function (ym) { const out = [], n = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(); for (let d = 1; d <= n; d++) out.push(ym + "-" + String(d).padStart(2, "0")); return out; };
+  const daysIn = function (ym) { return monthDays(ym).filter(function (iso) { return iso <= latest; }); };
   const months = year ? (function () { const out = []; for (let m = hp.slice(1) + "-01"; m <= hp.slice(1) + "-12" && m <= latest.slice(0, 7); m = ymShift(m, 1)) out.push(m); return out; })() : [hp];
   const groups = months.map(function (m) { return { m: m, rows: daysIn(m).map(function (d) { return histDay(d, F); }) }; });
   const allRows = [].concat.apply([], groups.map(function (g) { return g.rows; }));
+  const ahead = year ? [] : monthDays(hp).filter(function (iso) { return iso > latest; }).map(function (d) { return histDay(d, F); }), full = allRows.concat(ahead);   // days still to come
   const pick = function (label, value, opts, set, off, why) {
     const opt = function (x) { return h("option", { value: x[0], text: x[1], selected: x[0] === value }); };
     return h("label", { title: off ? why : null }, label, h("select", { "aria-label": label, disabled: !!off, onchange: function (e) { set(e.target.value); render(); } },
@@ -1302,11 +1329,11 @@ function viewHistory() {
     pick("Type", F.type, H_TYPES, function (v) { S.ht = v; }, M !== "sales" || !!CLUB, CLUB ? "Type is for food and beverage sales" : M === "covers" ? "Covers are not split by food and beverage" : "Labor is by department, so it is shown for all F&B"));
   const mName = { sales: "Sales", covers: "Covers", labor: "Labor" }[M];
   const title = year ? hp.slice(1) + (hp.slice(1) === latest.slice(0, 4) ? " year to date" : "") : monthName(hp);
-  const span = allRows.length ? shortDate(allRows[0].date) + " – " + shortDate(allRows[allRows.length - 1].date) + ", " + allRows[allRows.length - 1].date.slice(0, 4) : "";
-  const lySpan = allRows.length ? shortDate(allRows[0].ly) + " – " + shortDate(allRows[allRows.length - 1].ly) + ", " + allRows[allRows.length - 1].ly.slice(0, 4) : "";
+  const span = full.length ? shortDate(full[0].date) + " – " + shortDate(full[full.length - 1].date) + ", " + full[full.length - 1].date.slice(0, 4) : "";
+  const lySpan = full.length ? shortDate(full[0].ly) + " – " + shortDate(full[full.length - 1].ly) + ", " + full[full.length - 1].ly.slice(0, 4) : "";
   const head = h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · History · " + mName }), h("h1", { text: title + " · " + what }),
     h("div", { class: "sub", text: (span ? span + " compared with " + lySpan + " (same weekday last year)" : "No days in this period yet") + (year ? " · select a month to see its days" : " · select a day to open its report") })), pickers);
-  if (!allRows.length) return [head, h("div", { class: "empty", text: "No days with numbers in this period yet." })];
+  if (!full.length) return [head, h("div", { class: "empty", text: "No days with numbers in this period yet." })];
 
   // the measures, for any set of days
   const G = {
@@ -1357,14 +1384,31 @@ function viewHistory() {
       k("F&B sales per labor hour", T.splh.cur === null ? NA : usd(T.splh.cur), T.splh.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.splh, usd)));
   }
 
+  if (!allRows.length) strip = null;   // a month that has not started: only the targets below
+
   // chart: this year as columns, last year as a line across each column
   const main = M === "sales" ? G.sales : M === "covers" ? G.covers : G.core, fmt = M === "covers" ? n0 : usd0;
+  // goal: what is left to match last year's month, over the days still to come in proportion to last year's days
+  let goal = null, goalSec = null;
+  if (ahead.length && M !== "labor") {
+    const D = main(allRows), A = main(ahead), ly = D.lyAll + A.lyAll, need = ly - D.cur, open = ahead.filter(function (r) { const v = M === "sales" ? r.sl : r.cvl; return v > 0; }).length;
+    const of = function (iso) { return M === "sales" ? salesOn(iso, F) : coversOn(iso, F.area); };
+    const ym = ymShift(hp, -12), cal = monthDays(ym).map(of).filter(function (v) { return v !== null; }), miss = ahead.length - A.nl + allRows.length - D.nl;
+    const unit = M === "sales" ? (filtered ? short + " sales" : "F&B sales") : (F.area ? what + " covers" : "F&B covers"), nd = ahead.length + " day" + (ahead.length === 1 ? "" : "s") + " left";
+    goal = { need: need, ly: ly, lyAhead: A.lyAll, day: function (v) { return v > 0 && A.lyAll > 0 && need > 0 ? v / A.lyAll * need : null; } };
+    const roundUp = function (v) { return fmt(M === "sales" ? v : Math.ceil(v - 1e-6)); }; goal.fmt = roundUp;
+    goalSec = sec("What it takes to beat last year", unit + " · " + nd, true, h("div", { class: "kpis k4" },
+      k("Last year, full month", A.nl || D.nl ? fmt(ly) : NA, ["Same weekdays, " + lySpan + (miss ? " (" + miss + " days not on record)" : ""), cal.length ? h("div", { text: monthName(ym) + " by calendar: " + fmt(cal.reduce(function (a, b) { return a + b; }, 0)) }) : null]),
+      k("So far this year", allRows.length ? (D.n ? fmt(D.cur) : NA) : "–", allRows.length ? D.n + " day" + (D.n === 1 ? "" : "s") + " in; last year had " + fmt(D.lyAll) : "The month has not started"),
+      k("Still needed", need > 0 ? roundUp(need) : "None", need > 0 ? "Last year did " + fmt(A.lyAll) + " on these days" : "Already ahead by " + fmt(-need)),
+      k("Needed per open day", need > 0 && open ? roundUp(need / open) : "–", open ? open + " of the days left had " + (M === "sales" ? "sales" : "covers") + " last year; they averaged " + fmt(A.lyAll / open) : " ")));
+  }
   const unitRows = year ? groups.map(function (g) { return { label: asDate(g.m + "-01").toLocaleDateString("en-US", { month: "short" }), title: monthName(g.m), R: g.rows, sel: false, go: function () { S.hp = g.m; render(); } }; })
-    : allRows.map(function (r) { return { label: String(asDate(r.date).getDate()), title: shortDate(r.date) + " · last year " + shortDate(r.ly), R: [r], sel: r.date === S.date, go: hasData(r.date) ? function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); } : null }; });
+    : full.map(function (r) { return { label: String(asDate(r.date).getDate()), fut: r.date > latest, title: shortDate(r.date) + " · last year " + shortDate(r.ly), R: [r], sel: r.date === S.date, go: hasData(r.date) ? function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); } : null }; });
   const chartName = M === "sales" ? (filtered ? short : "F&B") + " sales" : M === "covers" ? (F.area ? what + " covers" : "F&B covers") : "F&B & clubhouse labor (kitchen, servers, clubhouse, beach)";
   const chart = columns(unitRows.map(function (u) { const a = main(u.R), v = a.n ? a.cur : null;
       return { label: u.label, title: u.title, parts: [{ v: num(v), c: u.sel ? "var(--accent)" : "var(--mute)" }], ly: a.show,
-        tip: [["This year", v === null ? NA : fmt(v)], ["Same days last year", a.show === null ? NA : fmt(a.show)]], onclick: u.go }; }),
+        tip: [["This year", v === null ? (u.fut ? "Not yet" : NA) : fmt(v)], ["Same days last year", a.show === null ? NA : fmt(a.show)]], onclick: u.go }; }),
     { label: chartName + " by " + (year ? "month" : "day") + ", with last year", fmt: fmt, height: 160, left: 52 });
   const key = h("div", { class: "leg" }, h("span", null, h("span", { class: "dot", style: "background:var(--mute)" }), "This year"), h("span", null, h("span", { class: "lyk" }), "Same days last year"));
 
@@ -1394,17 +1438,34 @@ function viewHistory() {
     { t: "F&B hours", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "F&B sales / labor hr", n: 1, hide: 1 }, { t: "Last year", n: 1, hide: 1 }, { t: "Exceptions", n: 1, hide: 1 }];
   const rows = year ? groups.map(function (g) { const row = line(monthName(g.m), g.rows, false); row.cls = "click"; row.onclick = function () { S.hp = g.m; render(); window.scrollTo(0, 0); }; return row; })
     : allRows.map(function (r) { const row = line(shortDate(r.date), [r], true); if (hasData(r.date)) { row.cls = "click" + (r.date === S.date ? " sel" : ""); row.onclick = function () { S.tab = "report"; setDate(r.date); window.scrollTo(0, 0); }; } return row; });
-  const foot = line(year ? "Year" : "Month", allRows, false);
+  let foot = line(year ? "Year" : ahead.length ? "Month to date" : "Month", allRows, false);
+  if (ahead.length) {   // the days still to come, under the days already in
+    const own = M === "sales" ? [1, 3, 4, 5] : M === "covers" ? [1, 3, 4, 6] : [1, 3, 4, 6, 7, 9, 11];   // this year's columns: nothing to show yet
+    const wait = function (row) { own.forEach(function (i) { if (i < row.length) row[i] = "–"; }); return row; };
+    const gcell = function (v) { return v === null ? "–" : h("span", { class: "goal", text: goal.fmt(v) }); };
+    const tn = tonight(), put = function (row, c) { if (goal) row.splice(3, 0, c); return row; };
+    if (goal) { heads.splice(3, 0, { t: "Goal", n: 1 }); rows.forEach(function (r) { r.splice(3, 0, ""); }); }
+    ahead.forEach(function (r) {
+      const n = holNote(r.date), tag = r.date === tn ? "Today" : r.date === dayAfter(tn) ? "Tomorrow" : r.date < tn ? "Not in yet" : "";
+      const row = put(wait(line(h("span", null, shortDate(r.date), tag ? h("span", { class: "due", text: " " + tag }) : null, n ? h("span", { class: "hol", text: n }) : null), [r], true)), goal ? gcell(goal.day(M === "sales" ? r.sl : r.cvl)) : "");
+      row.cls = "fut"; rows.push(row);
+    });
+    const left = put(wait(line("Days left", ahead, false)), goal ? gcell(goal.need > 0 ? goal.need : null) : "");
+    const lyA = main(ahead), lyF = main(full); left[2] = lyA.nl ? fmt(lyA.lyAll) : NA;
+    const tot = put(line("Full month", full, false).map(function (c, i) { return i < 2 || (goal && M === "x") ? c : ""; }), ""); tot[2] = lyF.nl ? fmt(lyF.lyAll) : NA; if (!allRows.length) tot[1] = "–";
+    foot = allRows.length ? [put(foot, ""), left, tot] : [left];
+  }
   const skip = main(allRows).skip;
-  const note = (year ? months.length + " month" + (months.length === 1 ? "" : "s") : allRows.length + " day" + (allRows.length === 1 ? "" : "s")) + " · last year is the same weekday, 364 days back" + (skip ? " · " + skip + " day" + (skip === 1 ? "" : "s") + " not on record in both years left out of the change" : "");
+  const note = (year ? months.length + " month" + (months.length === 1 ? "" : "s") : allRows.length + " day" + (allRows.length === 1 ? "" : "s") + (ahead.length ? " in" : "")) + " · last year is the same weekday, 364 days back" + (skip ? " · " + skip + " day" + (skip === 1 ? "" : "s") + " not on record in both years left out of the change" : "") + (ahead.length ? " · " + ahead.length + " still to come" : "");
   const basis = M === "sales" ? (CLUB ? "Whole club sales are Jonas POS net sales for every area (golf, tennis, food and beverage and the rest): the flash's POS sales (all areas) from Aug 20, 2026, and Jonas export JNS31636 before that, the same total the daily email compares with." + (CLUB === "@club" ? " F&B share is F&B sales as a part of it." : CLUB === "@nonfb" ? " Golf & tennis is that total less F&B sales (golf and tennis are the club's only POS areas outside F&B)." : " " + short + " is its own Jonas POS area: the daily Sales by Category report, and Jonas item sales for days before Aug 20, 2026.")
     : filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years." : "F&B sales are Jonas net sales, the same basis both years.")
     : M === "covers" ? "Covers are Jonas POS counts (Net Sales by Hour) both years, the basis the flash report compares on; avg check is sales ÷ those covers." + (F.area ? " Wine by the Case and banquet fees carry no covers." : " Since Dec 19, 2026 the flash itself uses these Jonas counts too (a manager count only for a day Jonas has none).")
     : "Labor cost is the kitchen, servers, clubhouse and beach, as on the flash report: BambooHR from Aug 20, 2026; Paycor 2025 timecards plus salaried pay for last year (Aug 21, 2025 on). F&B labor % and hours are kitchen and servers. Exceptions are this year's punch exceptions.";
+  const upNext = !year && (allRows.length ? ahead.length > 0 : ahead.some(function (r) { return r.date === tonight(); })) ? nextUpSec() : null;
   SEC_SCOPE = M === "labor" ? "staff" : CLUB ? "club" : "fb";
   const view = [head, strip,
-    h("div", { class: "grid" }, sec(chartName + " by " + (year ? "month" : "day"), "", true, key, chart),
-      sec(year ? "Results by month" : "Daily results", note, true, table(heads, rows, foot), h("div", { class: "bfoot" }, h("span", { text: basis }))))];
+    h("div", { class: "grid" }, upNext, goalSec, sec(chartName + " by " + (year ? "month" : "day"), "", true, key, chart),
+      sec(year ? "Results by month" : "Daily results", note, true, table(heads, rows, foot), h("div", { class: "bfoot" }, h("span", { text: basis + (goal ? " Goal: what is still needed to match last year's full month, spread over the days left in proportion to what each did last year; it moves as each day's sales come in." : "") }))))];
   SEC_SCOPE = null;
   return view;
 }
