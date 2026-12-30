@@ -254,7 +254,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-30a";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-30b";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -1391,7 +1391,7 @@ function viewHistory() {
   // goal: what is left to match last year's month, over the days still to come in proportion to last year's days
   let goal = null, goalSec = null;
   if (ahead.length && M !== "labor") {
-    const D = main(allRows), A = main(ahead), ly = D.lyAll + A.lyAll, need = ly - D.cur, open = ahead.filter(function (r) { const v = M === "sales" ? r.sl : r.cvl; return v > 0; }).length;
+    const D = main(allRows), A = main(ahead), ly = D.lyAll + A.lyAll, need = D.ly + A.lyAll - D.pc, gap = allRows.length - D.np, open = ahead.filter(function (r) { const v = M === "sales" ? r.sl : r.cvl; return v > 0; }).length;
     const of = function (iso) { return M === "sales" ? salesOn(iso, F) : coversOn(iso, F.area); };
     const ym = ymShift(hp, -12), cal = monthDays(ym).map(of).filter(function (v) { return v !== null; }), miss = ahead.length - A.nl + allRows.length - D.nl;
     const unit = M === "sales" ? (filtered ? short + " sales" : "F&B sales") : (F.area ? what + " covers" : "F&B covers"), nd = ahead.length + " day" + (ahead.length === 1 ? "" : "s") + " left";
@@ -1399,7 +1399,7 @@ function viewHistory() {
     const roundUp = function (v) { return fmt(M === "sales" ? v : Math.ceil(v - 1e-6)); }; goal.fmt = roundUp;
     goalSec = sec("What it takes to beat last year", unit + " · " + nd, true, h("div", { class: "kpis k4" },
       k("Last year, full month", A.nl || D.nl ? fmt(ly) : NA, ["Same weekdays, " + lySpan + (miss ? " (" + miss + " days not on record)" : ""), cal.length ? h("div", { text: monthName(ym) + " by calendar: " + fmt(cal.reduce(function (a, b) { return a + b; }, 0)) }) : null]),
-      k("So far this year", allRows.length ? (D.n ? fmt(D.cur) : NA) : "–", allRows.length ? D.n + " day" + (D.n === 1 ? "" : "s") + " in; last year had " + fmt(D.lyAll) : "The month has not started"),
+      k("So far this year", allRows.length ? (D.n ? fmt(D.cur) : NA) : "–", allRows.length ? D.n + " day" + (D.n === 1 ? "" : "s") + " in; last year had " + fmt(D.ly) + " on them" + (gap ? " (" + gap + " day" + (gap === 1 ? "" : "s") + " not on record, left out)" : "") : "The month has not started"),
       k("Still needed", need > 0 ? roundUp(need) : "None", need > 0 ? "Last year did " + fmt(A.lyAll) + " on these days" : "Already ahead by " + fmt(-need)),
       k("Needed per open day", need > 0 && open ? roundUp(need / open) : "–", open ? open + " of the days left had " + (M === "sales" ? "sales" : "covers") + " last year; they averaged " + fmt(A.lyAll / open) : " ")));
   }
