@@ -162,6 +162,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .lyt { stroke: var(--ink); stroke-width: 2; } .lyk { display: inline-block; width: 12px; border-top: 2px solid var(--ink); vertical-align: middle; margin-right: 6px; }
 .t tr.fut td { color: var(--ink2); background: var(--soft); } .t tr.fut td.goal, .t td .goal { color: var(--accent); font-weight: 700; } .t .hol { display: block; font-size: 10.5px; color: var(--ink3); font-weight: 400; white-space: normal; } .t .due { font-weight: 700; color: var(--accent); }
 .sec .kpis { border-bottom: 0; }
+.scope.staff { display: inline-block; padding: 1px 6px 2px; }
 .hpick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
 .hpick label { display: grid; gap: 3px; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
 .hpick .seg button { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 600; min-height: 32px; padding: 5px 12px; }
@@ -254,7 +255,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-30b";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2026-12-30c";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -519,6 +520,10 @@ function dayVals(iso) {  // one day's KPI inputs; null = not on record
       const ch = String(t.chits === undefined || t.chits === null ? "" : t.chits), gm = /(?:^|;)GLF(-?[\d.]+)(?=;|$)/.exec(ch), tm = /(?:^|;)TNS(-?[\d.]+)(?=;|$)/.exec(ch);   // golf, tennis (Jonas item export)
       if (gm || tm) { v.golf = gm ? Number(gm[1]) : 0; v.tennis = tm ? Number(tm[1]) : 0; } else if (v.club !== null && Math.abs(v.club - v.sales) < 0.005) { v.golf = 0; v.tennis = 0; } }
     if (l) { v.core = num(l.sales); v.fbLabor = num(l.items); v.fbHours = num(l.chits); }
+    else if (t) {   // labor Jan 1 to Jul 31, 2026 (Calvin, Dec 30, 2026): Paycor, coded on the F&B day total row's Chits column as "LBH137.75;LBF4816.02;LBC6908.27" = F&B hours, F&B labor, kitchen + servers + clubhouse + beach labor
+      const lt = function (k) { const m = new RegExp("(?:^|;)" + k + "(-?[\\d.]+)(?=;|$)").exec(String(t.chits === undefined || t.chits === null ? "" : t.chits)); return m ? Number(m[1]) : null; };
+      v.core = lt("LBC"); v.fbLabor = lt("LBF"); v.fbHours = lt("LBH");
+    }
   }
   return v;
 }
@@ -546,6 +551,7 @@ function periodKpis(p) {  // totals for the period and for the same days last ye
   const ratio = function (k, a1, b1, a2, b2) { const x = K[k] || (K[k] = { cn: 0, cd: 0, pn: 0, pd: 0, ln: 0, ld: 0 }); if (a1 === null || b1 === null) return; x.cn += a1; x.cd += b1; if (a2 !== null && b2 !== null) { x.pn += a1; x.pd += b1; x.ln += a2; x.ld += b2; } };
   days.forEach(function (d) {
     const c = dayVals(d), l = dayVals(lyDate(d));
+    if (!LYX.sm[d]) { c.core = null; c.fbLabor = null; c.fbHours = null; }   // this year's labor on the flash is BambooHR days only; Paycor days serve as last year and on History
     add("sales", c.sales, l.sales); add("covers", c.covers, null); add("pos", c.pos, l.pos); add("labor", c.labor, null); add("core", c.core, l.core); add("exc", c.exc, null); add("flagged", c.flagged, null); add("club", c.club, l.club);
     ratio("check", c.sales, c.covers, null, null); ratio("pcheck", c.sales, c.pos, l.sales, l.pos); ratio("lpct", c.fbLabor, c.sales, l.fbLabor, l.sales); ratio("splh", c.sales, c.fbHours, l.sales, l.fbHours); ratio("cshare", c.sales, c.club, l.sales, l.club);
   });
@@ -1244,7 +1250,7 @@ function histDay(iso, F) {
   const A = { area: F.area, type: "" };
   return { date: iso, ly: ly, s: salesOn(iso, F), sl: salesOn(ly, F), fb: c.sales, fbl: l.sales, club: c.club, clubl: l.club, part: on && salesState(sm) === "partial",
     cv: coversOn(iso, F.area), cvl: coversOn(ly, F.area), cs: salesOn(iso, A), csl: salesOn(ly, A), rc: on && !blank(sm.covers) ? num(sm.covers) : (on ? null : c.covers),
-    core: on ? c.core : null, corel: l.core, fbLabor: on ? c.fbLabor : null, fbLaborL: l.fbLabor, hrs: on ? c.fbHours : null, hrsl: l.fbHours,
+    core: c.core, corel: l.core, fbLabor: c.fbLabor, fbLaborL: l.fbLabor, hrs: c.fbHours, hrsl: l.fbHours,
     labor: on ? c.labor : null, exc: c.exc };
 }
 function pairSum(rows, cur, last) {   // this year's total, and both years over the days on record in both
@@ -1264,7 +1270,7 @@ function pairRatio(rows, n1_, d1_, n2_, d2_, mult) {   // this year's ratio over
     if (ok(c) && d) { ln1 += c; ld1 += d; }
     if (ok(a) && b) { cn += a; cd += b; if (ok(c) && d) { pn += a; pd += b; ln += c; ld += d; } } });
   const m = mult || 1;
-  return { cur: cd ? cn / cd * m : null, pc: pd ? pn / pd * m : null, ly: ld ? ln / ld * m : null, show: rows.length === 1 ? (ld1 ? ln1 / ld1 * m : null) : (ld ? ln / ld * m : null) };
+  return { cur: cd ? cn / cd * m : null, pc: pd ? pn / pd * m : null, ly: ld ? ln / ld * m : null, show: rows.length === 1 ? (ld1 ? ln1 / ld1 * m : null) : (ld ? ln / ld * m : null), all: ld1 ? ln1 / ld1 * m : null };
 }
 function chg(cur, base, invert) {   // ▲ / ▼ percent change for a table cell (invert: higher is worse, as for costs)
   if (cur === null || base === null || cur === undefined || base === undefined) return NA;
@@ -1345,7 +1351,7 @@ function viewHistory() {
     check: function (R) { return pairRatio(R, function (r) { return r.cv ? r.cs : null; }, function (r) { return r.cv; }, function (r) { return r.cvl ? r.csl : null; }, function (r) { return r.cvl; }); },
     reported: function (R) { return pairSum(R, function (r) { return r.rc; }, function () { return null; }); },
     core: function (R) { return pairSum(R, function (r) { return r.core; }, function (r) { return r.corel; }); },
-    lpct: function (R) { return pairRatio(R, function (r) { return r.fbLabor; }, function (r) { return r.fb; }, function (r) { return r.fbLaborL; }, function (r) { return r.fbl; }, 100); },
+    lpct: function (R) { return pairRatio(R, function (r) { return r.fbLabor; }, function (r) { return r.fb < 0 ? null : r.fb; }, function (r) { return r.fbLaborL; }, function (r) { return r.fbl < 0 ? null : r.fbl; }, 100); },
     hrs: function (R) { return pairSum(R, function (r) { return r.hrs; }, function (r) { return r.hrsl; }); },
     splh: function (R) { return pairRatio(R, function (r) { return r.hrs ? r.fb : null; }, function (r) { return r.hrs; }, function (r) { return r.hrsl ? r.fbl : null; }, function (r) { return r.hrsl; }); },
     exc: function (R) { return pairSum(R, function (r) { return r.exc; }, function () { return null; }); }
@@ -1371,17 +1377,17 @@ function viewHistory() {
       : h("div", { class: "kpis k4" }, k("F&B sales", T.sales.n ? usd0(T.sales.cur) : NA, vs(T.sales, usd0)),
         k("Difference", T.sales.np ? (T.sales.pc - T.sales.ly < 0 ? "−" : "+") + usd0(Math.abs(T.sales.pc - T.sales.ly)) : NA, "vs the same days last year"),
         k("F&B covers (Jonas POS)", T.covers.n ? n0(T.covers.cur) : NA, vs(T.covers, n0)),
-        k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.lpct, pct, true, true)));
+        k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "No labor on record" : vsR(T.lpct, pct, true, true)));
   } else if (M === "covers") {
     strip = h("div", { class: "kpis k3" }, k((F.area ? what + " covers" : "F&B covers") + " (Jonas POS)", T.covers.n ? n0(T.covers.cur) : NA, vs(T.covers, n0)),
       k("Avg check", T.check.cur === null ? NA : usd(T.check.cur), vsR(T.check, usd)),
       F.area ? k("Share of covers", (function () { const t = pairRatio(allRows, function (r) { return r.cv; }, function (r) { const x = dayVals(r.date).pos; return x; }, function (r) { return r.cvl; }, function (r) { return dayVals(r.ly).pos; }, 100); return t.cur === null ? NA : pct(t.cur); })(), "of all F&B covers")
         : k("Covers per day", T.covers.n ? n0(T.covers.cur / T.covers.n) : NA, T.covers.np ? "Same days last year: " + n0(T.covers.ly / T.covers.np) + " a day" : "No last-year figure to compare"));
   } else {
-    strip = h("div", { class: "kpis k4" }, k("F&B & clubhouse labor", T.core.n ? usd0(T.core.cur) : NA, T.core.n ? vs(T.core, usd0, true) : "Labor on record from Aug 20, 2026"),
-      k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.lpct, pct, true, true)),
-      k("F&B labor hours", T.hrs.n ? n0(T.hrs.cur) : NA, T.hrs.n ? vs(T.hrs, n0, true) : "Labor on record from Aug 20, 2026"),
-      k("F&B sales per labor hour", T.splh.cur === null ? NA : usd(T.splh.cur), T.splh.cur === null ? "Labor on record from Aug 20, 2026" : vsR(T.splh, usd)));
+    strip = h("div", { class: "kpis k4" }, k("F&B & clubhouse labor", T.core.n ? usd0(T.core.cur) : NA, T.core.n ? vs(T.core, usd0, true) : "No labor on record"),
+      k("F&B labor %", T.lpct.cur === null ? NA : pct(T.lpct.cur), T.lpct.cur === null ? "No labor on record" : vsR(T.lpct, pct, true, true)),
+      k("F&B labor hours", T.hrs.n ? n0(T.hrs.cur) : NA, T.hrs.n ? vs(T.hrs, n0, true) : "No labor on record"),
+      k("F&B sales per labor hour", T.splh.cur === null ? NA : usd(T.splh.cur), T.splh.cur === null ? "No labor on record" : vsR(T.splh, usd)));
   }
 
   if (!allRows.length) strip = null;   // a month that has not started: only the targets below
@@ -1450,7 +1456,11 @@ function viewHistory() {
       const row = put(wait(line(h("span", null, shortDate(r.date), tag ? h("span", { class: "due", text: " " + tag }) : null, n ? h("span", { class: "hol", text: n }) : null), [r], true)), goal ? gcell(goal.day(M === "sales" ? r.sl : r.cvl)) : "");
       row.cls = "fut"; rows.push(row);
     });
-    const left = put(wait(line("Days left", ahead, false)), goal ? gcell(goal.need > 0 ? goal.need : null) : "");
+    const lrow = wait(line("Days left", ahead, false)), lset = function (i, v, f) { lrow[i] = v === null ? NA : f(v); };   // last year over all the days left
+    if (M === "covers") lset(5, G.check(ahead).all, usd);
+    else if (M === "labor") { const hl = G.hrs(ahead); lset(5, G.lpct(ahead).all, pct); lset(8, hl.nl ? hl.lyAll : null, n1); lset(10, G.splh(ahead).all, usd); }
+    else if (filtered) lset(6, G.share(ahead).all, pct);
+    const left = put(lrow, goal ? gcell(goal.need > 0 ? goal.need : null) : "");
     const lyA = main(ahead), lyF = main(full); left[2] = lyA.nl ? fmt(lyA.lyAll) : NA;
     const tot = put(line("Full month", full, false).map(function (c, i) { return i < 2 || (goal && M === "x") ? c : ""; }), ""); tot[2] = lyF.nl ? fmt(lyF.lyAll) : NA; if (!allRows.length) tot[1] = "–";
     foot = allRows.length ? [put(foot, ""), left, tot] : [left];
@@ -1460,7 +1470,7 @@ function viewHistory() {
   const basis = M === "sales" ? (CLUB ? "Whole club sales are Jonas POS net sales for every area (golf, tennis, food and beverage and the rest): the flash's POS sales (all areas) from Aug 20, 2026, and Jonas export JNS31636 before that, the same total the daily email compares with." + (CLUB === "@club" ? " F&B share is F&B sales as a part of it." : CLUB === "@nonfb" ? " Golf & tennis is that total less F&B sales (golf and tennis are the club's only POS areas outside F&B)." : " " + short + " is its own Jonas POS area: the daily Sales by Category report, and Jonas item sales for days before Aug 20, 2026.")
     : filtered ? "Sales by business area and type are Jonas net sales by category (the F&B budget lines), the same basis both years." : "F&B sales are Jonas net sales, the same basis both years.")
     : M === "covers" ? "Covers are Jonas POS counts (Net Sales by Hour) both years, the basis the flash report compares on; avg check is sales ÷ those covers." + (F.area ? " Wine by the Case and banquet fees carry no covers." : " Since Dec 19, 2026 the flash itself uses these Jonas counts too (a manager count only for a day Jonas has none).")
-    : "Labor cost is the kitchen, servers, clubhouse and beach, as on the flash report: BambooHR from Aug 20, 2026; Paycor 2025 timecards plus salaried pay for last year (Aug 21, 2025 on). F&B labor % and hours are kitchen and servers. Exceptions are this year's punch exceptions.";
+    : "Labor cost is the kitchen, servers, clubhouse and beach, as on the flash report: BambooHR from Aug 20, 2026; Paycor timecards plus salaried pay from Aug 21, 2025 to Jul 31, 2026. Aug 1 to 19, 2026 is not on record. F&B labor % and hours are kitchen and servers. Exceptions are this year's punch exceptions.";
   const upNext = !year && (allRows.length ? ahead.length > 0 : ahead.some(function (r) { return r.date === tonight(); })) ? nextUpSec() : null;
   SEC_SCOPE = M === "labor" ? "staff" : CLUB ? "club" : "fb";
   const view = [head, strip,
@@ -1739,7 +1749,7 @@ function render() {
     : !hasData(S.date) ? viewNoData() : S.tab === "hours" ? viewHours() : viewReport();
   view.replaceChildren.apply(view, kids.filter(Boolean));
   redraw();
-  document.getElementById("foot").textContent = "Sales are point-of-sale figures, not ledger revenue" + (sm.salesSource ? " (" + sm.salesSource + ")" : "") + ". Labor is BambooHR punch hours at each person's current rate plus salaried staff at annual salary ÷ 365; it leaves out service charge, payroll taxes, benefits and overtime premium. Last year: sales and covers from Jonas; labor from Paycor 2025 timecards (worked hours at each person's 2025 rate) plus salaried pay by department, compared for the kitchen, servers, clubhouse and beach only (other departments did not clock in BambooHR the same way). Build " + BUILD + ".";
+  document.getElementById("foot").textContent = "Sales are point-of-sale figures, not ledger revenue" + (sm.salesSource ? " (" + sm.salesSource + ")" : "") + ". Labor is BambooHR punch hours at each person's current rate plus salaried staff at annual salary ÷ 365; it leaves out service charge, payroll taxes, benefits and overtime premium. Last year: sales and covers from Jonas; labor from Paycor timecards (worked hours at each person's rate) plus salaried pay by department, compared for the kitchen, servers, clubhouse and beach only (other departments did not clock in BambooHR the same way). Build " + BUILD + ".";
 }
 function viewNoData() {   // tonight, before its numbers load: only notes can be entered
   return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report" }), h("h1", { text: longDate(S.date) }),
