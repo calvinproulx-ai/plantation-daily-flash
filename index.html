@@ -255,7 +255,7 @@ footer { max-width: 1120px; margin: 0 auto 28px; padding: 0 4px; font-size: 10.5
 <div class="tip" id="tip" hidden></div>
 
 <script>
-const BUILD = "2026-12-30c";   // change on every upload; open pages reload themselves when it changes
+const BUILD = "2027-01-02a";   // change on every upload; open pages reload themselves when it changes
 
 // ---------- small helpers ----------
 function h(tag, props) {
@@ -299,10 +299,17 @@ const monthName = function (ym) { return asDate(ym + "-01").toLocaleDateString("
 const sum = function (rows, key) { return rows.reduce(function (s, r) { return s + num(r[key]); }, 0); };
 
 // ---------- state ----------
-const SERIES = ["Kitchen", "Servers", "Clubhouse", "Beach", "Grounds", "Other"];           // fixed order: color follows the department
+// Labor groups (Calvin, Jan 2, 2027). The Sheet keeps its column names: Kitchen = back of house, Servers = front of house, the rest = other.
+const SERIES = ["Front of house", "Back of house", "Other"];           // fixed order: color follows the group
+const RAW_DEPTS = ["Kitchen", "Servers", "Clubhouse", "Beach", "Grounds", "Other"];
+const lgrp = function (d) { const k = String(d || "").split(" and ")[0]; return k === "Kitchen" ? "Back of house" : k === "Servers" ? "Front of house" : RAW_DEPTS.indexOf(k) >= 0 ? "Other" : d; };
+const grpRows = function (rows) { const g = {}; rows.forEach(function (r) { const k = lgrp(r.dept), a = g[k] || (g[k] = { dept: k, onClock: 0, hours: 0, hourly: 0, salary: 0, labor: 0 }); ["onClock", "hours", "hourly", "salary", "labor"].forEach(function (x) { a[x] += num(r[x]); }); }); return SERIES.filter(function (k) { return g[k]; }).map(function (k) { return g[k]; }); };
+const grpRowsByDay = function (rows) { const o = []; rows.map(function (r) { return r.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }).forEach(function (d) { grpRows(rows.filter(function (r) { return r.date === d; })).forEach(function (r) { r.date = d; o.push(r); }); }); return o; };
+const SAL_SPREAD_FROM = "2027-01-01";           // from this day salaried pay is spread over the month's open days and a closed day shows none
+const salText = function (d) { return d < SAL_SPREAD_FROM ? "salaried staff at annual salary ÷ 365" : "salaried staff at annual salary ÷ 365, with closed days' share moved to the month's open days"; };
 const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s6)"];
 const NON_FB = ["Golf", "Tennis"];                                                // POS areas that are not food and beverage
-const FB_DEPTS = ["Kitchen", "Servers"];
+const FB_DEPTS = ["Front of house", "Back of house"];
 const AREA_LABEL = { "Dining Room Dinner": "Clubhouse", "Butcher Shop": "Butcher to Go", "Window and Bev Cart": "Bev Cart", "Member Banquet Dining Room": "Events and banquets",
   "Member Banquet Beach Club": "Events and banquets", "Member Banquet 19th Hole": "Events and banquets", "Club Events": "Events and banquets", "Banquet": "Events and banquets" };
 const SOURCE = { Recap: "Managers' recap, keyed by hand", Jonas: "Jonas POS" };
@@ -489,7 +496,7 @@ function header(sm, note) {
   return [head,
     st === "missing" ? h("div", { class: "flag" }, h("strong", { text: "Sales N/A" }), "No sales report has been received for this day. Sales, covers and the figures built on them show N/A, not $0.") : null,
     st === "partial" ? h("div", { class: "flag" }, h("strong", { text: "Sales incomplete" }), "Only part of this day's sales report has been received (" + partialText(sm) + "). Sales and covers are understated until the rest arrives.") : null,
-    sm.laborNote ? h("div", { class: "flag" }, h("strong", { text: "Labor incomplete" }), sm.laborNote) : null];
+    sm.laborNote ? h("div", { class: "flag" }, h("strong", { text: /^Closed day/.test(sm.laborNote) ? "Closed day" : "Labor incomplete" }), sm.laborNote.replace(/^Closed day: s/, "S")) : null];
 }
 // ---------- same day last year: 364 days back, so a Wednesday compares with a Wednesday ----------
 // Dashboard days come from the Daily Summary; earlier days (Aug 21, 2025 on) from the "F&B day total" rows in Sales by Area.
@@ -688,31 +695,31 @@ function coversSec(sm) {
 function laborSec() {
   const P = pInfo();
   if (!P.day) {
-    const g = {}, order = [], seen = {}; inP("labor").forEach(function (r) { if (!g[r.dept]) { g[r.dept] = { dept: r.dept, on: 0, hours: 0, hourly: 0, salary: 0, labor: 0 }; order.push(r.dept); } const a = g[r.dept]; a.on += num(r.onClock); a.hours += num(r.hours); a.hourly += num(r.hourly); a.salary += num(r.salary); a.labor += num(r.labor); seen[r.date] = 1; });
+    const g = {}, order = [], seen = {}; grpRowsByDay(inP("labor")).forEach(function (r) { if (!g[r.dept]) { g[r.dept] = { dept: r.dept, on: 0, hours: 0, hourly: 0, salary: 0, labor: 0 }; order.push(r.dept); } const a = g[r.dept]; a.on += num(r.onClock); a.hours += num(r.hours); a.hourly += num(r.hourly); a.salary += num(r.salary); a.labor += num(r.labor); seen[r.date] = 1; });
     const rows = order.map(function (k) { return g[k]; }), tot = sum(rows, "labor"), nd = Object.keys(seen).length || 1;
-    if (!rows.length) return sec("Labor by department", P.note, false, h("div", { class: "empty", text: "No labor on the dashboard for this period." }));
-    const colp = function (d) { const i = SERIES.indexOf(d.split(" and ")[0]); return COLORS[i < 0 ? 5 : i]; };
-    return sec("Labor by department", P.note, false, table(
-      [{ t: "Department" }, { t: "On clock / day", n: 1, hide: 1 }, { t: "Hours", n: 1 }, { t: "Hourly", n: 1 }, { t: "Salaried", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }],
+    if (!rows.length) return sec("Labor by group", P.note, false, h("div", { class: "empty", text: "No labor on the dashboard for this period." }));
+    const colp = function (d) { const i = SERIES.indexOf(d); return COLORS[i < 0 ? 5 : i]; };
+    return sec("Labor by group", P.note, false, table(
+      [{ t: "Group" }, { t: "On clock / day", n: 1, hide: 1 }, { t: "Hours", n: 1 }, { t: "Hourly", n: 1 }, { t: "Salaried", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }],
       rows.map(function (r) { return [h("span", null, h("span", { class: "dot", style: "background:" + colp(r.dept) }), r.dept), n1(r.on / nd), n0(r.hours), usd0(r.hourly), usd0(r.salary), usd0(r.labor), bar(div(r.labor, tot), colp(r.dept))]; }),
       ["Total", n1(sum(rows, "on") / nd), n0(sum(rows, "hours")), usd0(sum(rows, "hourly")), usd0(sum(rows, "salary")), usd0(tot), ""]));
   }
-  const rows = forDate("labor"), tot = sum(rows, "labor");
-  if (!rows.length) return sec("Labor by department", "", false, h("div", { class: "empty", text: NA + ": no labor loaded for this day." }));
-  const col = function (d) { const i = SERIES.indexOf(d.split(" and ")[0]); return COLORS[i < 0 ? 5 : i]; };
+  const rows = grpRows(forDate("labor")), tot = sum(rows, "labor");
+  if (!rows.length) return sec("Labor by group", "", false, h("div", { class: "empty", text: NA + ": no labor loaded for this day." }));
+  const col = function (d) { const i = SERIES.indexOf(d); return COLORS[i < 0 ? 5 : i]; };
   const body = rows.map(function (r) { return [h("span", null, h("span", { class: "dot", style: "background:" + col(r.dept) }), r.dept), n0(r.onClock), n1(r.hours), usd0(r.hourly), usd0(r.salary), usd0(r.labor), bar(div(r.labor, tot), col(r.dept))]; });
-  return sec("Labor by department", "Salaried staff at annual salary ÷ 365", false, table(
-    [{ t: "Department" }, { t: "On clock", n: 1, hide: 1 }, { t: "Hours", n: 1 }, { t: "Hourly", n: 1 }, { t: "Salaried", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }], body,
+  return sec("Labor by group", S.date >= SAL_SPREAD_FROM && !rows.some(function (r) { return r.salary; }) ? "Closed day: hourly only; salaried pay is on the month's open days" : S.date >= SAL_SPREAD_FROM ? "Salaried pay spread over the month's open days" : "Salaried staff at annual salary ÷ 365", false, table(
+    [{ t: "Group" }, { t: "On clock", n: 1, hide: 1 }, { t: "Hours", n: 1 }, { t: "Hourly", n: 1 }, { t: "Salaried", n: 1 }, { t: "Total", n: 1 }, { t: "", b: 1 }], body,
     ["Total", n0(sum(rows, "onClock")), n1(sum(rows, "hours")), usd0(sum(rows, "hourly")), usd0(sum(rows, "salary")), usd0(tot), ""]));
 }
 function hourData() {
   const st = forDate("staffing"), hs = forDate("hourly").filter(function (r) { return NON_FB.indexOf(r.area) < 0; });
-  const used = st.filter(function (r) { return SERIES.some(function (s) { return num(r[s]) > 0; }); }).map(function (r) { return num(r.hour); }).concat(hs.map(function (r) { return num(r.hour); }));
+  const used = st.filter(function (r) { return RAW_DEPTS.some(function (s) { return num(r[s]) > 0; }); }).map(function (r) { return num(r.hour); }).concat(hs.map(function (r) { return num(r.hour); }));
   if (!used.length) return [];
   const out = [];
   for (let hr = Math.min.apply(null, used); hr <= Math.max.apply(null, used); hr++) {
-    const s = st.filter(function (r) { return num(r.hour) === hr; })[0] || {}, sales = hs.filter(function (r) { return num(r.hour) === hr; });
-    out.push({ hour: hr, staff: s, hours: SERIES.reduce(function (a, k) { return a + num(s[k]); }, 0), fb: num(s.Kitchen) + num(s.Servers), sales: sum(sales, "sales"), covers: sum(sales, "covers"), hasSales: hs.length > 0 });
+    const q = st.filter(function (r) { return num(r.hour) === hr; })[0] || {}, s = { "Front of house": num(q.Servers), "Back of house": num(q.Kitchen), "Other": num(q.Clubhouse) + num(q.Beach) + num(q.Grounds) + num(q.Other) }, sales = hs.filter(function (r) { return num(r.hour) === hr; });
+    out.push({ hour: hr, staff: s, hours: SERIES.reduce(function (a, k) { return a + num(s[k]); }, 0), fb: s["Front of house"] + s["Back of house"], sales: sum(sales, "sales"), covers: sum(sales, "covers"), hasSales: hs.length > 0 });
   }
   return out;
 }
@@ -724,7 +731,7 @@ function hourSec() {
   const staffing = columns(d.map(function (r) { return { label: hourShort(r.hour), title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1),
     parts: live.map(function (s) { return { v: num(r.staff[s]), c: COLORS[SERIES.indexOf(s)] }; }),
     tip: live.filter(function (s) { return num(r.staff[s]) > 0; }).map(function (s) { return [s, n1(r.staff[s]) + " h", COLORS[SERIES.indexOf(s)]]; }).concat([["Total", n1(r.hours) + " h"]]) }; }),
-    { label: "Labor hours on the clock by hour and department", fmt: n0, height: 140 });
+    { label: "Labor hours on the clock by hour and group", fmt: n0, height: 140 });
   const s = sec(d[0].hasSales ? "Sales and staffing by hour" : "Staffing by hour", "Labor hours on the clock", false);
   if (d[0].hasSales) s.append(h("div", { class: "clw", text: "F&B sales" }), columns(d.map(function (r) { return { title: hourLabel(r.hour) + " to " + hourLabel(r.hour + 1), parts: [{ v: r.sales, c: "var(--ink2)" }], tip: [["F&B sales", usd0(r.sales)], ["Covers", n0(r.covers)]] }; }),
     { label: "Food and beverage sales by hour", fmt: usd0, height: 90 }), h("div", { class: "clw", text: "Labor hours" }));
@@ -788,8 +795,8 @@ function staffSec() {
   const s = sec("Staff on the clock", rows.length ? rows.length + " hourly staff, first clock-in to last clock-out" : "", true);
   if (!rows.length) { s.append(h("div", { class: "empty", text: NA + ": no time punches loaded for this day." })); return s; }
   const box = h("div", { class: "staff" }), depts = [];
-  rows.forEach(function (r) { if (depts.indexOf(r.dept) < 0) depts.push(r.dept); });
-  depts.forEach(function (d) { const list = rows.filter(function (r) { return r.dept === d; });
+  SERIES.forEach(function (k) { if (rows.some(function (r) { return lgrp(r.dept) === k; })) depts.push(k); });
+  depts.forEach(function (d) { const list = rows.filter(function (r) { return lgrp(r.dept) === d; });
     box.append(h("div", null, h("h3", { text: d + " (" + list.length + ")" }), h("ul", null, list.map(function (r) { return h("li", null, h("span", { text: r.name }), h("span", { text: r["in"] + " – " + r.out })); })))); });
   s.append(box); return s;
 }
@@ -829,8 +836,8 @@ function exceptionsSec() {
   const rows = forDate("exceptions").filter(function (r) { return !isJx(r) && !isBx(r); });
   if (!rows.length) return sec("Time punch exceptions", "", true, h("div", { class: "empty", text: "Nothing to review for this day." }));
   return sec("Time punch exceptions", "Time punches and records to correct in BambooHR", true, table(
-    [{ t: "Type" }, { t: "Who" }, { t: "Department", hide: 1 }, { t: "Detail", wrap: 1 }, { t: "Hours left out", n: 1 }],
-    rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (EX_COLOR[r.type] || "var(--mute)") }), r.type), r.who, r.dept, r.detail, n1(r.hours)]; })));
+    [{ t: "Type" }, { t: "Who" }, { t: "Group", hide: 1 }, { t: "Detail", wrap: 1 }, { t: "Hours left out", n: 1 }],
+    rows.map(function (r) { return [h("span", { style: "white-space:nowrap" }, h("span", { class: "dot", style: "background:" + (EX_COLOR[r.type] || "var(--mute)") }), r.type), r.who, lgrp(r.dept), r.detail, n1(r.hours)]; })));
 }
 function tomorrowSec(note) {
   const bn = vNote("bh", S.date), parts = [];
@@ -924,26 +931,30 @@ function budgetSec(sm) {
   return [s, coversBudgetSec(D)];
 }
 // Labor pace: month-to-date labor by time-clock department against the month's labor budget ("Budget labor|Kitchen" rows on the 1st of the month)
-const LAB_BUD = [["Kitchen", "Kitchen", "045101"], ["Servers", "Servers", "045102"], ["Clubhouse", "Clubhouse", "105101"]];
+const LAB_BUD = [["Servers", "Servers", "045102", "Front of house"], ["Kitchen", "Kitchen", "045101", "Back of house"], ["Clubhouse", "Clubhouse", "105101", "Clubhouse (in Other)"]];
 function laborBudgetSec() {
   const D = budgetData(), m = S.date.slice(0, 7);
   if (!Object.keys(D.lab).length) return sec("Labor vs budget (pace)", monthName(m), true, h("div", { class: "empty", text: "No labor budget is loaded for " + monthName(m) + "." }));
-  const act = {}, days = {};
-  mtd("labor").forEach(function (r) { act[r.dept] = (act[r.dept] || 0) + num(r.labor); days[r.date] = 1; });
-  const nd = Object.keys(days).length;    // days with labor on the dashboard this month (normally day 1 to the selected day)
+  const act = {}, days = {}, sal = {};
+  mtd("labor").forEach(function (r) { act[r.dept] = (act[r.dept] || 0) + num(r.labor); days[r.date] = 1; sal[r.date] = (sal[r.date] || 0) + num(r.salary); });
+  // from Jan 2027 salaried pay sits on open days only, so the pace is measured in open days (days still to come: Mondays and Christmas Day closed)
+  const spread = S.date >= SAL_SPREAD_FROM, nAll = Object.keys(days).length, nOpen = Object.keys(sal).filter(function (d) { return sal[d] > 0; }).length;
+  let openDim = nOpen; for (let i = D.day + 1; i <= D.dim; i++) { const iso = m + "-" + String(i).padStart(2, "0"); if (asDate(iso).getDay() !== 1 && iso.slice(5) !== "12-25") openDim++; }
+  const el = spread ? (openDim ? nOpen / openDim : 0) : D.el, dimL = spread ? openDim : D.dim;
+  const nd = spread ? nOpen : nAll;    // days with labor on the dashboard this month (normally day 1 to the selected day)
   const row = function (label, a, b, cls) {
-    const btd = b * D.el, proj = nd ? a / nd * D.dim : null;
-    const r = [label, usd0(a), usd0(btd), vcell(a - btd, true), usd0(b), proj === null ? NA : usd0(proj), proj === null ? "–" : vcell(proj - b, true), b ? pct(a / b * 100) : "–", b ? reachBar(a / b, D.el, true) : ""];
+    const btd = b * el, proj = nd ? a / nd * dimL : null;
+    const r = [label, usd0(a), usd0(btd), spread && !nOpen ? "–" : vcell(a - btd, true), usd0(b), proj === null ? NA : usd0(proj), proj === null ? "–" : vcell(proj - b, true), b ? pct(a / b * 100) : "–", b ? reachBar(a / b, el, true) : ""];
     r.cls = cls || null; return r;
   };
   let A = 0, B = 0;
-  const rows = LAB_BUD.map(function (x) { const a = act[x[1]] || 0, b = D.lab[x[0]] || 0; A += a; B += b; return row(x[0], a, b); });
+  const rows = LAB_BUD.map(function (x) { const a = act[x[1]] || 0, b = D.lab[x[0]] || 0; A += a; B += b; return row(x[3], a, b); });
   const left = Object.keys(act).filter(function (k) { return !LAB_BUD.some(function (x) { return x[1] === k; }); });
-  return sec("Labor vs budget (pace)", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed", true,
+  return sec("Labor vs budget (pace)", "Day " + D.day + " of " + D.dim + " · " + pct(D.el * 100) + " of the month elapsed" + (spread ? " · " + nOpen + " of " + openDim + " open days" : ""), true,
     table([{ t: monthName(m) }, { t: "MTD labor", n: 1 }, { t: "Budget to date", n: 1, hide: 1 }, { t: "vs budget to date", n: 1 }, { t: "Month budget", n: 1, hide: 1 }, { t: "Projected month", n: 1 }, { t: "Projected vs budget", n: 1 }, { t: "% used", n: 1, hide: 1 }, { t: "", b: 1, hide: 1 }], rows, row("Total", A, B)),
-    h("div", { class: "bfoot" }, h("span", { text: "Labor is the dashboard's: punch hours at each person's rate plus salaried staff at annual salary ÷ 365 (no overtime premium, payroll taxes or benefits), month to date through " + shortDate(S.date) + ". " +
-      "Budget: Kitchen = GL 045101, Servers = 045102, Clubhouse = 105101 (" + (m.slice(0, 4) === "2026" ? "2026 trial balance budget" : m.slice(0, 4) + " budget") + "); overtime and payroll-tax lines are left out to match. Budget to date = month budget × share of the month elapsed. " +
-      "Projected month = MTD labor ÷ " + nd + " day" + (nd === 1 ? "" : "s") + " × " + D.dim + ". ▲ red = over budget, ▼ green = under." + (left.length ? " Not compared (no single matching budget line): " + left.join(", ") + "." : "") })));
+    h("div", { class: "bfoot" }, h("span", { text: "Labor is the dashboard's: punch hours at each person's rate plus " + salText(S.date) + " (no overtime premium, payroll taxes or benefits), month to date through " + shortDate(S.date) + ". " +
+      "Budget: front of house = GL 045102 (Servers), back of house = 045101 (Kitchen), Clubhouse = 105101 (" + (m.slice(0, 4) === "2026" ? "2026 trial balance budget" : m.slice(0, 4) + " budget") + "); overtime and payroll-tax lines are left out to match. Budget to date = month budget × share of the month" + (spread ? "'s open days" : " elapsed") + ". " +
+      "Projected month = MTD labor ÷ " + nd + (spread ? " open" : "") + " day" + (nd === 1 ? "" : "s") + " × " + dimL + ". ▲ red = over budget, ▼ green = under." + (left.length ? " Not compared (no single matching budget line): " + left.join(", ") + "." : "") })));
 }
 function coversBudgetSec(D) {
   const m = S.date.slice(0, 7), named = []; COVER_GROUPS.forEach(function (g) { if (g[1]) named.push.apply(named, g[1]); });
@@ -1062,7 +1073,7 @@ function viewPmix() {
   const T = tot(items);
   const groups = PM_GROUPS.map(function (g) { const t = tot(items.filter(function (a) { return a.grp === g; })); t.name = g; return t; }).filter(function (g) { return g.n || g.pn; })
     .sort(function (a, b) { return b.net - a.net; });
-  const grp = groups.some(function (g) { return g.name === P.grp; }) ? P.grp : "";
+  const lgrp = groups.some(function (g) { return g.name === P.grp; }) ? P.grp : "";
   const live = D ? PM_OUTLETS.filter(function (o) { return o === P.outlet || D.rows.some(function (r) { return outOf(r) === o; }); }) : PM_OUTLETS.filter(function (o) { return o !== "Other F&B" || o === P.outlet; });
   const head = h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report · Product mix" }), h("h1", { text: (P.outlet || "All F&B") + " · " + pLab }),
       h("div", { class: "sub", text: span(R.from, R.to) + " compared with " + span(R.pf, R.pt) + " (same weekdays last year)" })),
@@ -1749,7 +1760,7 @@ function render() {
     : !hasData(S.date) ? viewNoData() : S.tab === "hours" ? viewHours() : viewReport();
   view.replaceChildren.apply(view, kids.filter(Boolean));
   redraw();
-  document.getElementById("foot").textContent = "Sales are point-of-sale figures, not ledger revenue" + (sm.salesSource ? " (" + sm.salesSource + ")" : "") + ". Labor is BambooHR punch hours at each person's current rate plus salaried staff at annual salary ÷ 365; it leaves out service charge, payroll taxes, benefits and overtime premium. Last year: sales and covers from Jonas; labor from Paycor timecards (worked hours at each person's rate) plus salaried pay by department, compared for the kitchen, servers, clubhouse and beach only (other departments did not clock in BambooHR the same way). Build " + BUILD + ".";
+  document.getElementById("foot").textContent = "Sales are point-of-sale figures, not ledger revenue" + (sm.salesSource ? " (" + sm.salesSource + ")" : "") + ". Labor is BambooHR punch hours at each person's current rate plus " + salText(S.date) + "; it leaves out service charge, payroll taxes, benefits and overtime premium. Last year: sales and covers from Jonas; labor from Paycor timecards (worked hours at each person's rate) plus salaried pay by department, compared for the kitchen, servers, clubhouse and beach only (other departments did not clock in BambooHR the same way). Build " + BUILD + ".";
 }
 function viewNoData() {   // tonight, before its numbers load: only notes can be entered
   return [h("div", { class: "head" }, h("div", null, h("div", { class: "eyebrow", text: "Daily flash report" }), h("h1", { text: longDate(S.date) }),
